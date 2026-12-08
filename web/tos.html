@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terms of Service — {{name}}</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link href="/fonts/fonts.css" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --green: #3b6b4a; --green-dark: #2d5439; --green-soft: rgba(76,132,96,0.12);
+      --ink: #1a1a2e; --muted: #666; --faint: #999;
+      --card: rgba(255,255,255,0.78);
+    }
+    body {
+      font-family: "Inter", system-ui, sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+      background: linear-gradient(135deg, #f8f6f0 0%, #e8e4da 50%, #d4e4d9 100%);
+      background-attachment: fixed;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+    .back { font-size: 0.85rem; color: var(--green); text-decoration: none; font-weight: 600; }
+    .back:hover { text-decoration: underline; text-underline-offset: 3px; }
+    h1 {
+      font-family: "DM Serif Display", serif;
+      font-weight: 400;
+      font-size: clamp(2rem, 5vw, 2.8rem);
+      margin: 1rem 0 0.4rem;
+    }
+    h1 em { font-style: italic; color: var(--green); }
+    .updated { font-size: 0.8rem; color: var(--faint); margin-bottom: 2rem; }
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.88);
+      border-radius: 16px;
+      padding: 1.4rem 1.5rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 1px 5px rgba(26,26,46,0.05);
+    }
+    .card h2 {
+      font-family: "DM Serif Display", serif;
+      font-weight: 400;
+      font-size: 1.25rem;
+      margin-bottom: 0.6rem;
+    }
+    .card p, .card li { font-size: 0.92rem; line-height: 1.65; color: #444; }
+    .card p + p { margin-top: 0.7rem; }
+    .card ul { padding-left: 1.2rem; margin-top: 0.5rem; }
+    .card li { margin-bottom: 0.4rem; }
+    .card strong { color: var(--ink); }
+    .footer {
+      margin-top: 2.5rem; padding-top: 1.4rem;
+      border-top: 1px solid rgba(0,0,0,0.06);
+      font-size: 0.78rem; color: var(--faint);
+    }
+    .footer a { color: #777; text-decoration: none; }
+    .footer a:hover { color: var(--green); }
+
+/* Shared site shell. */
+:root{--ink:#203e35;--green:#2e6049;--green-dark:#244b3b;--muted:#5b655f;--faint:#667169;--line:#d8ddd2;--card:#fffef9}
+body{background:#f5f4ed;color:var(--ink)}
+.wrap{max-width:1040px;padding:0 30px 40px}
+.forum-header{display:flex;align-items:center;gap:25px;padding:24px 0;border-bottom:1px solid #cdd4c8;margin-bottom:20px}
+.forum-wordmark{font:400 31px/1 "DM Serif Display",Georgia,serif;letter-spacing:-1px;color:#244738;text-decoration:none;white-space:nowrap}
+.forum-nav{display:flex;gap:25px;flex-wrap:wrap;margin-left:auto}
+.forum-nav a{font-size:13px;font-weight:600;padding:12px 0;border-bottom:2px solid transparent;text-decoration:none;color:#41574b}
+.forum-nav a[aria-current]{border-color:#244738;color:#244738}
+.forum-nav a:hover{border-color:#80927c}
+.forum-skip{position:fixed;top:-100px;left:16px;z-index:2000;background:#244b3b;color:white;padding:14px 20px}
+.forum-skip:focus{top:10px}
+:is(a,button,input,textarea,select,summary):focus-visible{outline:3px solid #98652f;outline-offset:4px}
+.topbar{justify-content:flex-end;margin-bottom:28px}
+.who{background:transparent;border:0;box-shadow:none;padding:0;font-size:12px}
+:is(#list-view,#one-view){max-width:860px;margin:0 auto}
+#list-view>h1{font-size:48px;letter-spacing:-1px;margin:30px 0 15px}
+#one-body>h1{font-size:clamp(30px,4vw,42px);line-height:1.18;letter-spacing:-.6px;margin:14px 0}
+h2{font-size:28px;line-height:1.2}
+.lede{color:#536257;font-size:15px;line-height:1.8}
+.card{border:1px solid #d8ddd1;background:#fffef9;border-radius:10px;box-shadow:none;backdrop-filter:none;padding:24px}
+a.card,a.card:hover{transform:none;transition:border-color .15s,background .15s;box-shadow:none}
+a.card:hover{border-color:#9caf91;background:#fafbf4}
+.card h3{font:400 26px/1.25 "DM Serif Display",Georgia,serif;overflow-wrap:anywhere}
+.btn{border-radius:7px;min-height:44px;box-shadow:none}
+.btn:hover,.btn:active{transform:none;box-shadow:none}
+#one-view>a{border:1px solid #c5cfbd!important;padding:10px 15px!important;background:#fffef9;font-size:13px;margin-bottom:10px}
+#one-view>a:hover{background:#e9eede}
+.statement{background:#fffef9;border-color:#d8ddd1}
+input,textarea{background:#fffefb;color:#203e35}
+.footnote{border-top:1px solid #cdd4c8;margin-top:40px;padding-top:24px}
+.overlay-card{max-height:calc(100dvh - 32px);overflow:auto}
+@media(max-width:720px){.wrap{padding:0 20px 30px}.forum-header{flex-wrap:wrap;gap:12px;padding:20px 0}.forum-wordmark{font-size:28px}.forum-nav{margin-left:0;gap:22px}.forum-nav a{font-size:12px}.topbar{margin-bottom:20px}.card{padding:20px}#list-view>h1{font-size:40px}.card h3{font-size:24px}input,textarea,select{font-size:16px!important}.btns{gap:9px;flex-wrap:wrap}.reader-head{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important;scroll-behavior:auto!important}}
+
+.policy-main{max-width:760px;margin:0 auto}.policy-main>h1{font:400 44px/1.15 "DM Serif Display",Georgia,serif;margin:24px 0 12px}.policy-main .back{display:inline-flex;min-height:44px;align-items:center;padding:10px 15px;border:1px solid #c5cfbd;border-radius:7px;background:#fffef9;color:#365b42;text-decoration:none}.policy-main p,.policy-main li{line-height:1.8;color:#41574b}.footer{max-width:760px;margin:35px auto 0}.footer a{color:#365b42}
+  </style>
+</head>
+<body><a class="forum-skip" href="#policy-main">Skip to content</a>
+<div class="wrap"><header class="forum-header"><a class="forum-wordmark" href="{{homeUrl}}" aria-label="{{wordmarkLabel}}">{{raw:wordmarkHtml}}</a><nav class="forum-nav" aria-label="Main navigation">{{raw:nav.none}}</nav></header><main class="policy-main" id="policy-main" tabindex="-1">
+    <a class="back" href="{{homeUrl}}">&larr; Back to {{wordmarkText}}</a>
+    <h1>Terms of <em>Service</em></h1>
+    <div class="updated">Last updated {{policyUpdated}}</div>
+
+    <div class="card">
+      <h2>What this is</h2>
+      <p>The {{name}} is a volunteer-run space for neighbors to
+      share perspectives and find common ground on local questions. It's free
+      to use, and by using it you agree to these plain-language terms.</p>
+    </div>
+
+    <div class="card">
+      <h2>Your contributions</h2>
+      <p>Topics and statements you write are <strong>public</strong> and may
+      be read, voted on, and summarized by anyone. Keep them:</p>
+      <ul>
+        <li><strong>Civil</strong> — no harassment, hate, or threats</li>
+        <li><strong>Local and on-topic</strong> — this is a forum for
+        community questions, not advertising or spam</li>
+        <li><strong>Free of personal information</strong> — yours or anyone
+        else's; no naming private individuals, addresses, or contact details</li>
+        <li><strong>One idea at a time</strong> — short statements others can
+        simply agree or disagree with</li>
+      </ul>
+      <p>You keep ownership of what you write, and you grant the forum a
+      permanent license to display it and include it in vote tallies and
+      consensus summaries.</p>
+    </div>
+
+    <div class="card">
+      <h2>Topics</h2>
+      <p>Anyone may open a topic, within posted rate limits. The person who
+      created a topic can close it from the browser they created it with.
+      Nobody else's topics can be closed or edited by you.</p>
+    </div>
+
+{{#if modules.petitions}}    <div class="card">
+      <h2>Petitions</h2>
+      <p>{{raw:legal.petitionsTerms}}</p>
+      <p>Anyone with a confirmed forum account may start a petition, and they
+      are named on it as its organizer. The text of a petition is frozen as soon
+      as the first person signs — people put their name to specific words, and
+      those words must not change afterwards. Organizers can post updates
+      underneath instead.</p>
+      <p>Sign under your own name, once, and draw your own signature. It counts
+      straight away. Do not sign on behalf of anyone else, and do not enter
+      another person's details.</p>
+      <p>If you collect in person: hand the device over and let people sign for
+      themselves. Signing for someone who is not there, or entering names you
+      were told rather than shown, is falsifying the record and will get the
+      signatures removed and any collector access revoked.</p>
+      <p>If you collect signatures on paper: the sheet you print is yours to
+      carry, but the names on it belong to the people who wrote them. Do not
+      publish, post, or pass on a photograph of a filled sheet anywhere else.
+      Uploading it here keeps it private to you and the organizer; only a copy
+      with the names and addresses blacked out can be made public, and only by
+      the organizer. Organizers who download the signature list are responsible
+      for handling it as the personal information it is, and for using it only to
+      deliver the petition. To tell signers about a new petition, use the
+      organizer console: it reaches only the people who asked, and lets them
+      stop. Do not email the downloaded list yourself.</p>
+      <p>Moderators may remove a petition, a signature, or an uploaded sheet
+      that breaks these rules — including fabricated signatures, petitions
+      targeting a private individual, and sheets published without redaction.</p>
+    </div>
+
+{{/if}}    <div class="card">
+      <h2>Moderation</h2>
+      <p>Volunteer moderators may remove statements or close topics that
+      break these rules, and may restrict access for repeat abuse. Moderation
+      aims to be light-handed: disagreement is the point of the forum;
+      abuse is not.</p>
+    </div>
+
+    <div class="card">
+      <h2>Notifications</h2>
+      <p>Notifications and email updates are opt-in, and you can stop them at
+      any time: turn notifications off on the device, or use the link in any
+      email. See the <a href="/privacy">Privacy Policy</a> for
+      exactly what we store — it's very little.</p>
+    </div>
+
+    <div class="card">
+      <h2>No warranty</h2>
+      <p>This is community-run software provided <strong>as is</strong>. We
+      work to keep it accurate and available, but we can't promise either,
+      and results shown here are an informal snapshot of participating
+      residents' views — not an official vote, poll, or government
+      record.</p>
+    </div>
+
+    <div class="card">
+      <h2>Changes</h2>
+      <p>If these terms change, the date above changes with them, and
+      significant changes will be announced on the forum itself.</p>
+    </div>
+
+</main><div class="footer">
+      <a href="{{homeUrl}}">Home</a> &middot; <a href="/privacy">Privacy Policy</a>{{raw:sourceHtml}}
+    </div>
+  </div>
+</body>
+</html>

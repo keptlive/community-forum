@@ -1,0 +1,18 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Community Petitions next to this folder: the plug-in tests must run.
+      - run: git clone --depth 1 https://github.com/keptlive/community-petitions ../community-petitions
+      - run: node --test --test-concurrency=1 test/*.test.cjs
+        env:
+          FORUM_TEST_REQUIRE_PETITIONS: '1'

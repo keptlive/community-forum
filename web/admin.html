@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Forum admin</title>
+<link rel="icon" href="/icon-192.png">
+<link href="/fonts/fonts.css" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --green: #3b6b4a; --green-dark: #2d5439; --green-soft: rgba(76, 132, 96, 0.12);
+    --ink: #1a1a2e; --muted: #5f5e5a; --faint: #8f8d86; --line: #dedad0;
+    --card: #fffdf9; --paper: #f4f1ea; --danger: #a04646; --danger-soft: rgba(160, 70, 70, 0.1);
+    --warn: #9a6200; --warn-soft: rgba(212, 150, 40, 0.16);
+    /* Chart series: validated (dataviz validator, light, on --card): green, blue, orange. */
+    --s1: #2f8a52; --s2: #3f73c4; --s3: #c97a1c;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+  }
+  html { color-scheme: light; background: #e9e5dc; }
+  body {
+    font-family: "Inter", system-ui, sans-serif; color: var(--ink); min-height: 100vh;
+    background: linear-gradient(135deg, #f8f6f0 0%, #e8e4da 50%, #d4e4d9 100%); background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 1.2rem 1rem 5rem; }
+  .serif { font-family: "DM Serif Display", Georgia, serif; font-weight: 400; }
+
+  /* Top bar */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.3rem 0 1rem; }
+  .brand { display: flex; align-items: baseline; gap: 0.6rem; color: var(--green-dark); text-decoration: none; }
+  .brand .serif { font-size: 1.5rem; }
+  .brand i { font-style: italic; color: var(--green); }
+  .chip { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--green); background: var(--green-soft); border-radius: 100px; padding: 0.22rem 0.6rem; }
+  .who { display: flex; align-items: center; gap: 0.7rem; font-size: 0.84rem; color: var(--muted); }
+
+  /* Tabs */
+  .tabs { position: relative; display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.3rem; margin: 0 -0.3rem 1.2rem; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  /* Narrow screens scroll the tabs: fade whichever end has more. */
+  .tabs.more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+  .tabs.more-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem); mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
+  .tabs.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
+  .tab { flex: none; border: 0; background: transparent; padding: 0.55rem 0.95rem; border-radius: 100px; font-size: 0.88rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: background .18s var(--ease), color .18s ease; display: inline-flex; gap: 0.4rem; align-items: center; }
+  .tab:hover { background: rgba(255,255,255,0.6); color: var(--ink); }
+  .tab[aria-selected="true"] { background: var(--card); color: var(--green-dark); box-shadow: 0 1px 3px rgba(26,26,46,0.1); }
+  .tab .count { font-size: 0.7rem; background: var(--warn-soft); color: var(--warn); border-radius: 100px; padding: 0.05rem 0.45rem; font-weight: 700; }
+
+  /* Cards and type */
+  .card { background: var(--card); border: 1px solid rgba(255,255,255,0.9); border-radius: 18px; padding: 1.35rem 1.4rem; box-shadow: 0 1px 2px rgba(26,26,46,0.05), 0 8px 28px rgba(26,26,46,0.06); margin-bottom: 1rem; }
+  h1 { font-family: "DM Serif Display", Georgia, serif; font-weight: 400; font-size: 1.85rem; line-height: 1.2; }
+  h2 { font-size: 1rem; font-weight: 700; margin-bottom: 0.2rem; }
+  .lede { color: var(--muted); font-size: 0.92rem; line-height: 1.55; margin: 0.35rem 0 1.2rem; max-width: 40rem; }
+  .sub { color: var(--muted); font-size: 0.86rem; line-height: 1.5; }
+  .muted { color: var(--faint); font-size: 0.84rem; }
+  .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; border: 1.5px solid transparent; border-radius: 10px; padding: 0.55rem 1.05rem; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: transform .16s var(--ease), box-shadow .16s ease, background-color .16s ease; text-decoration: none; white-space: nowrap; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn-primary { background: var(--green); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--green-dark); box-shadow: 0 4px 14px rgba(59,107,74,0.25); }
+  .btn-outline { border-color: var(--line); background: #fff; color: var(--ink); }
+  .btn-outline:hover:not(:disabled) { border-color: var(--green); color: var(--green-dark); }
+  .btn-danger { border-color: rgba(160,70,70,0.35); background: #fff; color: var(--danger); }
+  .btn-danger:hover:not(:disabled) { background: var(--danger-soft); }
+  .btn-small { padding: 0.35rem 0.7rem; font-size: 0.8rem; border-radius: 8px; }
+  .link { background: none; border: 0; padding: 0; color: var(--green); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+
+  /* Switch rows: the heart of Settings */
+  .rows { display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; gap: 1rem; padding: 0.95rem 0; border-top: 1px solid #eeebe3; }
+  .row:first-child { border-top: 0; padding-top: 0.3rem; }
+  .row-text { flex: 1; min-width: 0; }
+  .row-title { font-weight: 600; font-size: 0.95rem; }
+  .row-desc { color: var(--muted); font-size: 0.84rem; line-height: 1.5; margin-top: 0.15rem; }
+  .row-state { font-size: 0.76rem; color: var(--green); font-weight: 600; min-width: 3.4rem; text-align: right; opacity: 0; transition: opacity .2s ease; }
+  .row-state.show { opacity: 1; }
+  .switch { flex: none; position: relative; width: 48px; height: 28px; border-radius: 100px; border: 0; background: #cfcbc1; cursor: pointer; transition: background .2s var(--ease); }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: transform .22s var(--ease); }
+  .switch[aria-checked="true"] { background: var(--green); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); }
+  .switch:focus-visible { outline: 3px solid rgba(59,107,74,0.35); outline-offset: 2px; }
+  .switch:disabled { opacity: .5; cursor: default; }
+
+  details.adv { margin-top: 0.4rem; }
+  details.adv > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.9rem; color: var(--green-dark); padding: 0.4rem 0; }
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .2s var(--ease); margin-right: 0.2rem; }
+  details.adv[open] > summary::before { transform: rotate(45deg); }
+  details.adv .adv-body { padding-top: 0.5rem; }
+  .summary-note { font-weight: 500; color: var(--muted); font-size: 0.82rem; }
+  .summary-note::before { content: "· "; }
+  .note { background: var(--paper); border-radius: 12px; padding: 0.75rem 0.95rem; font-size: 0.84rem; color: var(--muted); line-height: 1.55; margin: 0.6rem 0; }
+  .note.err { background: var(--danger-soft); color: var(--danger); }
+
+  /* Overview */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.8rem; margin-bottom: 1rem; }
+  .kpi { background: var(--card); border-radius: 16px; padding: 1rem 1.1rem; box-shadow: 0 1px 2px rgba(26,26,46,0.05), 0 6px 20px rgba(26,26,46,0.05); border: 0; text-align: left; cursor: pointer; transition: transform .18s var(--ease), box-shadow .18s ease; }
+  .kpi:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(26,26,46,0.09); }
+  .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+  .kpi-value { font-size: 2rem; font-weight: 650; letter-spacing: -0.02em; margin-top: 0.15rem; }
+  .kpi-foot { font-size: 0.76rem; color: var(--faint); margin-top: 0.1rem; display: flex; align-items: center; gap: 0.3rem; }
+  .status-warn { color: var(--warn); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; margin-bottom: 1rem; }
+  .grid2 > .card, .compose > .card { margin-bottom: 0; }
+  .stack { display: flex; height: 14px; border-radius: 4px; overflow: hidden; gap: 2px; background: var(--card); margin: 0.9rem 0 0.6rem; }
+  .stack span { display: block; height: 100%; min-width: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; color: var(--muted); }
+  .legend b { color: var(--ink); font-weight: 600; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 0.35rem; vertical-align: -1px; }
+  .chart { position: relative; margin-top: 0.8rem; }
+  .bars { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; align-items: end; height: 130px; border-bottom: 1px solid var(--line); }
+  .bar { display: flex; flex-direction: column-reverse; gap: 2px; height: 100%; justify-content: flex-start; cursor: default; position: relative; }
+  .bar:hover::before { content: ""; position: absolute; inset: -4px -3px; background: rgba(26,26,46,0.05); border-radius: 6px; }
+  .bar i { display: block; width: 100%; border-radius: 0; }
+  .bar i:last-child { border-radius: 4px 4px 0 0; }
+  .xlab { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; font-size: 0.68rem; color: var(--faint); margin-top: 0.35rem; text-align: center; }
+  .tip { position: absolute; pointer-events: none; background: #1f1f2b; color: #fff; font-size: 0.76rem; line-height: 1.5; padding: 0.45rem 0.65rem; border-radius: 8px; white-space: nowrap; transform: translate(-50%, -100%); opacity: 0; transition: opacity .12s ease; z-index: 5; }
+  .tip.show { opacity: 1; }
+  .attention a, .attention button { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; padding: 0.7rem 0; border: 0; border-top: 1px solid #eeebe3; background: none; text-align: left; cursor: pointer; font-size: 0.9rem; }
+  .attention > :first-child { border-top: 0; }
+
+  /* Lists */
+  .filters { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .seg { border: 1.5px solid var(--line); background: #fff; border-radius: 100px; padding: 0.3rem 0.8rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; color: var(--muted); }
+  .seg[aria-pressed="true"] { border-color: var(--green); color: var(--green-dark); background: var(--green-soft); }
+  .item { display: flex; align-items: center; gap: 1rem; width: 100%; padding: 1rem 1.15rem; background: var(--card); border: 1px solid rgba(255,255,255,0.9); border-radius: 14px; margin-bottom: 0.6rem; text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(26,26,46,0.04); transition: transform .16s var(--ease), box-shadow .16s ease; }
+  button.item:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(26,26,46,0.08); }
+  .item-main { flex: 1; min-width: 0; }
+  .item-title { font-weight: 600; font-size: 0.97rem; line-height: 1.35; }
+  .item-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; font-size: 0.8rem; color: var(--muted); margin-top: 0.3rem; }
+  .badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; font-weight: 700; border-radius: 100px; padding: 0.18rem 0.6rem; white-space: nowrap; }
+  .b-open { background: var(--green-soft); color: var(--green-dark); }
+  .b-closed { background: #ece9e1; color: var(--muted); }
+  .b-warn { background: var(--warn-soft); color: var(--warn); }
+  .chev { color: var(--faint); font-size: 1.2rem; }
+
+  .back { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--green); font-weight: 600; font-size: 0.86rem; background: none; border: 0; cursor: pointer; margin-bottom: 0.8rem; }
+  .statement { display: flex; gap: 0.9rem; align-items: flex-start; padding: 0.85rem 0; border-top: 1px solid #eeebe3; }
+  .statement:first-child { border-top: 0; }
+  .statement-text { flex: 1; font-size: 0.93rem; line-height: 1.5; }
+  .statement-text .votes { display: block; font-size: 0.76rem; color: var(--faint); margin-top: 0.2rem; }
+  .statement.hidden-st .statement-text { color: var(--faint); text-decoration: line-through; text-decoration-color: rgba(0,0,0,0.2); }
+  .actions { display: flex; gap: 0.4rem; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+
+  /* Forms */
+  label.f { display: block; font-size: 0.8rem; font-weight: 600; margin: 0.9rem 0 0.35rem; color: #333; }
+  label.f span { font-weight: 400; color: var(--faint); }
+  input[type=text], input[type=email], input[type=url], input[type=search], textarea, select {
+    width: 100%; border: 1.5px solid var(--line); border-radius: 10px; padding: 0.6rem 0.8rem; background: #fff; font-size: 0.93rem; transition: border-color .15s ease; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--green); }
+  textarea { resize: vertical; min-height: 4.5rem; line-height: 1.5; }
+  .counter { font-size: 0.72rem; color: var(--faint); text-align: right; margin-top: 0.2rem; }
+  .checks { display: flex; gap: 1.2rem; flex-wrap: wrap; font-size: 0.9rem; margin-top: 0.3rem; }
+  .checks label { display: flex; gap: 0.45rem; align-items: center; cursor: pointer; }
+  .checks input { accent-color: var(--green); width: 16px; height: 16px; }
+
+  /* People */
+  .person { display: flex; gap: 0.9rem; align-items: flex-start; padding: 0.95rem 0; border-top: 1px solid #eeebe3; }
+  .person:first-child { border-top: 0; }
+  .avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--green-soft); color: var(--green-dark); display: grid; place-items: center; font-weight: 700; font-size: 0.9rem; }
+  .devices { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+  .dev { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; background: var(--paper); border-radius: 100px; padding: 0.2rem 0.3rem 0.2rem 0.6rem; }
+  .dev button { border: 0; background: none; color: var(--faint); cursor: pointer; font-size: 0.85rem; padding: 0 0.3rem; border-radius: 50%; }
+  .dev button:hover { color: var(--danger); background: var(--danger-soft); }
+
+  /* Announcements */
+  .compose { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 1rem; align-items: start; }
+  .phone { background: linear-gradient(160deg, #2c4a3a 0%, #1d2b33 100%); border-radius: 28px; padding: 1.4rem 0.9rem 1.6rem; color: #fff; min-height: 300px; position: sticky; top: 1rem; }
+  .phone-time { text-align: center; font-size: 2.6rem; font-weight: 300; letter-spacing: -0.02em; }
+  .phone-date { text-align: center; font-size: 0.8rem; opacity: 0.8; margin-bottom: 1.4rem; }
+  .notif { background: rgba(255,255,255,0.86); color: #111; border-radius: 16px; padding: 0.7rem 0.8rem; display: flex; gap: 0.6rem; backdrop-filter: blur(8px); }
+  .notif-icon { flex: none; width: 34px; height: 34px; border-radius: 8px; background: var(--green); color: #fff; display: grid; place-items: center; font-family: "DM Serif Display", Georgia, serif; font-size: 1.3rem; }
+  .notif-app { font-size: 0.7rem; color: #555; display: flex; justify-content: space-between; }
+  .notif-title { font-weight: 600; font-size: 0.86rem; margin-top: 0.1rem; overflow-wrap: anywhere; }
+  .notif-body { font-size: 0.82rem; color: #333; line-height: 1.35; overflow-wrap: anywhere; }
+  .reach { font-size: 0.86rem; color: var(--muted); margin: 0.9rem 0 0.2rem; min-height: 1.3em; }
+  .reach b { color: var(--ink); }
+
+  /* Petitions + reports */
+  .meter { height: 8px; border-radius: 4px; background: #dcebdf; overflow: hidden; margin-top: 0.55rem; max-width: 18rem; }
+  .meter > span { display: block; height: 100%; background: var(--green); border-radius: 4px; }
+  .report { padding: 0.95rem 0; border-top: 1px solid #eeebe3; display: flex; gap: 1rem; align-items: flex-start; }
+  .report:first-child { border-top: 0; }
+  .report-text { flex: 1; font-size: 0.92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .report.done .report-text { color: var(--faint); }
+
+  /* Admins */
+  .add-row { display: flex; gap: 0.5rem; }
+  .add-row input { flex: 1; min-width: 0; }
+  .you { font-weight: 500; color: var(--faint); }
+
+  /* Sign-in */
+  .signin { max-width: 26rem; margin: 9vh auto 0; text-align: center; }
+  .signin .card { padding: 2rem 1.8rem; text-align: left; }
+  .signin h1 { text-align: center; margin-bottom: 0.4rem; }
+
+  /* Dialog, toast */
+  dialog { border: 0; border-radius: 18px; padding: 1.5rem 1.5rem 1.2rem; max-width: 26rem; width: calc(100% - 2rem); box-shadow: 0 20px 60px rgba(26,26,46,0.25); color: var(--ink); }
+  dialog::backdrop { background: rgba(26,26,46,0.35); backdrop-filter: blur(2px); }
+  dialog h2 { font-size: 1.1rem; margin-bottom: 0.5rem; }
+  dialog p { font-size: 0.9rem; color: var(--muted); line-height: 1.55; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem; }
+  .toast { position: fixed; left: 50%; bottom: 1.4rem; transform: translate(-50%, 20px); background: #1f1f2b; color: #fff; padding: 0.7rem 1.1rem; border-radius: 12px; font-size: 0.88rem; opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .25s var(--ease); z-index: 50; max-width: calc(100% - 2rem); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .empty { text-align: center; color: var(--faint); padding: 2rem 1rem; font-size: 0.9rem; }
+  .fade-in { animation: rise .3s var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .grid2, .compose { grid-template-columns: 1fr; }
+    .phone { position: static; }
+    h1 { font-size: 1.55rem; }
+    .card { padding: 1.15rem 1.1rem; }
+    .statement, .report { flex-direction: column; gap: 0.5rem; }
+    .actions { justify-content: flex-start; }
+    /* "Saved" goes under the switch, so the words keep the width. */
+    .row { position: relative; }
+    .row-state { position: absolute; right: 0; bottom: 0.1rem; min-width: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; transition-duration: .001s !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Sign-in -->
+  <section id="signin" class="signin" hidden>
+    <div class="brand" style="justify-content:center;margin-bottom:1.2rem"><span class="serif">{{raw:brandHtmlI}}</span></div>
+    <div class="card">
+      <h1>Forum admin</h1>
+      <p class="sub" style="text-align:center;margin-bottom:1rem">Sign in with your admin email. We’ll send you a link.</p>
+      <form id="signin-form">
+        <label class="f" for="signin-email">Email</label>
+        <input type="email" id="signin-email" autocomplete="email" required placeholder="you@example.org">
+        <button class="btn btn-primary" style="width:100%;margin-top:1rem" type="submit">Send sign-in link</button>
+      </form>
+      <p id="signin-msg" class="note" hidden></p>
+    </div>
+  </section>
+
+  <!-- The app -->
+  <div id="app" hidden>
+    <header class="top">
+      <a class="brand" href="/" title="Open the forum"><span class="serif">{{raw:brandHtmlI}}</span><span class="chip">Admin</span></a>
+      <div class="who"><span id="who"></span><button class="btn btn-outline btn-small" id="signout">Sign out</button></div>
+    </header>
+    <nav class="tabs" role="tablist" aria-label="Admin sections">
+      <button class="tab" role="tab" data-tab="settings">Settings</button>
+      <button class="tab" role="tab" data-tab="topics">Topics <span class="count" id="tab-waiting" hidden></span></button>
+      <button class="tab" role="tab" data-tab="people">People</button>
+      <button class="tab" role="tab" data-tab="announce">Announcements</button>
+      <button class="tab" role="tab" data-tab="petitions">{{#if modules.petitions}}Petitions &amp; reports{{else}}Reports{{/if}} <span class="count" id="tab-reports" hidden></span></button>
+      <button class="tab" role="tab" data-tab="overview">Activity</button>
+    </nav>
+    <main id="view" aria-live="polite"></main>
+  </div>
+</div>
+
+<dialog id="confirm">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <div class="dialog-actions">
+    <button class="btn btn-outline" value="cancel" id="confirm-no">Cancel</button>
+    <button class="btn btn-primary" value="ok" id="confirm-yes">OK</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const num = (n) => (n ?? 0).toLocaleString('en-US');
+const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
+const fmtDate = (v) => { const d = new Date(typeof v === 'number' ? v : Date.parse(v)); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
+
+async function api(path, body) {
+  const r = await fetch('/public/admin/' + path, body === undefined ? { credentials: 'same-origin' }
+    : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let d = {};
+  try { d = await r.json(); } catch {}
+  if (r.status === 401) { showSignIn(); throw new Error('Sign in first.'); }
+  if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+  return d;
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+function confirmBox(title, text, okLabel = 'OK', danger = false) {
+  return new Promise((resolve) => {
+    const d = $('#confirm');
+    $('#confirm-title').textContent = title;
+    $('#confirm-text').textContent = text;
+    const yes = $('#confirm-yes');
+    yes.textContent = okLabel;
+    yes.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+    const done = (v) => { d.close(); yes.onclick = null; $('#confirm-no').onclick = null; resolve(v); };
+    yes.onclick = () => done(true);
+    $('#confirm-no').onclick = () => done(false);
+    d.onclose = () => resolve(false);
+    d.showModal();
+  });
+}
+
+// A switch row: title, one line of explanation, and a switch that saves itself.
+function switchRow({ id, title, desc, on, disabled }) {
+  return `<div class="row"><div class="row-text"><div class="row-title" id="${id}-label">${esc(title)}</div>${desc ? `<div class="row-desc">${desc}</div>` : ''}</div>
+    <span class="row-state" id="${id}-state">Saved</span>
+    <button class="switch" role="switch" id="${id}" aria-labelledby="${id}-label" aria-checked="${!!on}" ${disabled ? 'disabled' : ''}></button></div>`;
+}
+// Flip at once; save; flip back if the save fails.
+function wireSwitch(id, save) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('click', async () => {
+    const next = el.getAttribute('aria-checked') !== 'true';
+    el.setAttribute('aria-checked', String(next));
+    el.disabled = true;
+    try {
+      const note = await save(next);
+      const st = document.getElementById(id + '-state');
+      st.textContent = note || 'Saved';
+      st.classList.add('show');
+      setTimeout(() => st.classList.remove('show'), 2200);
+    } catch (e) {
+      el.setAttribute('aria-checked', String(!next));
+      toast(e.message);
+    } finally { el.disabled = false; }
+  });
+}
+
+// ---------------------------------------------------------------- sign-in
+function showSignIn() {
+  $('#app').hidden = true;
+  $('#signin').hidden = false;
+  if (new URLSearchParams(location.search).get('link') === 'expired') {
+    const m = $('#signin-msg');
+    m.hidden = false;
+    m.textContent = 'That link has been used or has expired. Send yourself a new one.';
+  }
+}
+$('#signin-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.submitter || $('#signin-form button');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/public/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: $('#signin-email').value }) });
+    const d = await r.json().catch(() => ({}));
+    const m = $('#signin-msg');
+    m.hidden = false;
+    m.classList.toggle('err', !r.ok);
+    const to = $('#signin-email').value.trim();
+    m.textContent = r.ok ? `Sign-in link sent to ${d.email || to}. It works once, for 15 minutes.` : (d.error || 'Something went wrong — try again.');
+  } finally { btn.disabled = false; }
+});
+$('#signout').addEventListener('click', async () => {
+  await api('logout', {}).catch(() => {});
+  location.replace('/admin');
+});
+
+// ---------------------------------------------------------------- routing
+const views = {};
+let me = null;
+function go(hash) { if (location.hash !== hash) location.hash = hash; else render(); }
+const TAB_OF = { admins: 'settings' };
+async function render() {
+  const [tab, arg] = (location.hash.slice(1) || 'settings').split('/');
+  const name = views[tab] ? tab : 'settings';
+  $$('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === (TAB_OF[name] || name))));
+  const cur = $('.tab[aria-selected="true"]'), tabs = $('.tabs');
+  tabs.scrollTo({ left: cur.offsetLeft - (tabs.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' });
+  tabEdges();
+  const view = $('#view');
+  view.innerHTML = '<div class="empty">Loading…</div>';
+  try { await views[name](view, arg ? decodeURIComponent(arg) : null); }
+  catch (e) { view.innerHTML = `<div class="card empty">${esc(e.message)} <button class="link" onclick="render()">Try again</button></div>`; }
+}
+$$('.tab').forEach((t) => t.addEventListener('click', () => go('#' + t.dataset.tab)));
+window.addEventListener('hashchange', render);
+function tabEdges() {
+  const tabs = $('.tabs');
+  tabs.classList.toggle('more-left', tabs.scrollLeft > 4);
+  tabs.classList.toggle('more-right', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4);
+}
+$('.tabs').addEventListener('scroll', tabEdges, { passive: true });
+window.addEventListener('resize', tabEdges);
+
+// null leaves that badge as it is.
+function setBadges(waiting, reports) {
+  const w = $('#tab-waiting'), r = $('#tab-reports');
+  if (waiting !== null) { w.hidden = !waiting; w.textContent = waiting || ''; }
+  if (reports !== null) { r.hidden = !reports; r.textContent = reports || ''; }
+}
+
+// ---------------------------------------------------------------- overview
+views.overview = async (el) => {
+  const o = await api('overview');
+  setBadges(o.topics.waiting, o.reports.open);
+  const d = o.people.devices;
+  const devTotal = d.android + d.iphone + d.computer;
+  const days = o.delivery;
+  const tot = (x) => (x.push_ok || 0) + (x.email_ok || 0);
+  const max = Math.max(1, ...days.map(tot));
+  const failed = days.reduce((n, x) => n + (x.push_failed || 0) + (x.email_failed || 0), 0);
+  const gone = days.reduce((n, x) => n + (x.push_gone || 0), 0);
+  const sent = days.reduce((n, x) => n + (x.push_ok || 0), 0);
+  const mailed = days.reduce((n, x) => n + (x.email_ok || 0), 0);
+  const needs = [
+    ...(o.updatesPaused ? ['<button data-go="#settings"><span>Automatic updates are paused</span><span class="badge b-warn">Settings ›</span></button>'] : []),
+    ...o.topics.waitingTopics.map((t) => `<button data-go="#topics/${encodeURIComponent(t.zinvite)}"><span>${esc(t.topic)}</span><span class="badge b-warn">▲ ${plural(t.waiting, 'statement')} to review</span></button>`),
+  ];
+  el.innerHTML = `<div class="fade-in">
+    <h1>Activity</h1>
+    <p class="lede">How the forum is doing, and what needs you.</p>
+    <div class="kpis">
+      <button class="kpi" data-go="#topics"><div class="kpi-label">Open topics</div><div class="kpi-value">${num(o.topics.open)}</div><div class="kpi-foot">${plural(o.topics.closed, 'closed topic')}</div></button>
+      <button class="kpi" data-go="#topics"><div class="kpi-label">Waiting for review</div><div class="kpi-value">${num(o.topics.waiting)}</div><div class="kpi-foot">${o.topics.waiting ? '<span class="status-warn">▲ Needs you</span>' : 'All clear'}</div></button>
+      <button class="kpi" data-go="#people"><div class="kpi-label">People getting updates</div><div class="kpi-value">${num(o.people.following)}</div><div class="kpi-foot">${plural(o.people.accounts, 'account')}${o.people.newThisWeek ? ` · ${num(o.people.newThisWeek)} new this week` : ''}</div></button>
+      <button class="kpi" data-go="#petitions"><div class="kpi-label">Bug reports</div><div class="kpi-value">${num(o.reports.open)}</div><div class="kpi-foot">${o.reports.open ? '<span class="status-warn">▲ To read</span>' : 'None open'}</div></button>
+    </div>
+    <div class="grid2">
+      <section class="card">
+        <h2>How people get updates</h2>
+        <p class="sub">${plural(devTotal, 'device')} with notifications on · ${plural(o.people.withEmail, 'confirmed email')}</p>
+        ${devTotal ? `<div class="stack" role="img" aria-label="Devices: ${d.android} Android, ${d.iphone} iPhone, ${d.computer} computer">
+          ${d.android ? `<span style="flex:${d.android};background:var(--s1)"></span>` : ''}${d.iphone ? `<span style="flex:${d.iphone};background:var(--s2)"></span>` : ''}${d.computer ? `<span style="flex:${d.computer};background:var(--s3)"></span>` : ''}
+        </div>
+        <div class="legend"><span><i class="key" style="background:var(--s1)"></i>Android <b>${d.android}</b></span><span><i class="key" style="background:var(--s2)"></i>iPhone <b>${d.iphone}</b></span><span><i class="key" style="background:var(--s3)"></i>Computer <b>${d.computer}</b></span></div>`
+        : '<p class="muted" style="margin-top:0.8rem">No devices yet. People turn notifications on from “Get updates”.</p>'}
+      </section>
+      <section class="card">
+        <h2>Sent in the last 14 days</h2>
+        <p class="sub">${plural(sent, 'notification')} · ${plural(mailed, 'email')}${failed ? ` · <span class="status-warn">▲ ${num(failed)} failed</span>` : ''}${gone ? ` · ${plural(gone, 'device')} gone (removed)` : ''}</p>
+        <div class="chart">
+          <div class="bars" id="bars">${days.map((x, i) => `<div class="bar" data-i="${i}">
+            ${x.push_ok ? `<i style="height:${(x.push_ok / max) * 100}%;background:var(--s1)"></i>` : ''}${x.email_ok ? `<i style="height:${(x.email_ok / max) * 100}%;background:var(--s2)"></i>` : ''}</div>`).join('')}</div>
+          <div class="xlab">${days.map((x, i) => `<span>${i % 3 === 1 || i === 13 ? new Date(x.day + 'T12:00').getDate() : ''}</span>`).join('')}</div>
+          <div class="tip" id="tip"></div>
+        </div>
+        <div class="legend" style="margin-top:0.6rem"><span><i class="key" style="background:var(--s1)"></i>Notifications</span><span><i class="key" style="background:var(--s2)"></i>Emails</span>
+          <details style="margin-left:auto"><summary class="link" style="list-style:none">View as table</summary>
+            <table style="font-size:0.78rem;margin-top:0.4rem;border-collapse:collapse">${days.filter(tot).map((x) => `<tr><td style="padding:0.1rem 0.8rem 0.1rem 0">${fmtDate(x.day + 'T12:00')}</td><td>${x.push_ok || 0} notifications</td><td style="padding-left:0.8rem">${x.email_ok || 0} emails</td></tr>`).join('') || '<tr><td>Nothing sent yet.</td></tr>'}</table></details></div>
+      </section>
+    </div>
+    ${needs.length ? `<section class="card"><h2>Needs you</h2><div class="attention">${needs.join('')}</div></section>` : ''}
+  </div>`;
+  $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  const tip = $('#tip', el);
+  $$('.bar', el).forEach((b) => {
+    b.addEventListener('mouseenter', () => {
+      const x = days[+b.dataset.i];
+      tip.innerHTML = `<b>${fmtDate(x.day + 'T12:00')}</b><br>${x.push_ok || 0} notifications · ${x.email_ok || 0} emails${(x.push_failed || x.email_failed) ? `<br>${(x.push_failed || 0) + (x.email_failed || 0)} failed` : ''}`;
+      tip.style.left = (b.offsetLeft + b.offsetWidth / 2) + 'px';
+      tip.style.top = '-6px';
+      tip.classList.add('show');
+    });
+    b.addEventListener('mouseleave', () => tip.classList.remove('show'));
+  });
+};
+
+// ---------------------------------------------------------------- settings
+// The Polis settings this install acts on (POLIS_FIELDS in server/admin.js
+// says why the rest of Polis's console isn't here).
+const ADVANCED = [
+  ['vis_type', 'Opinion map', 'Polis’s map of opinion groups, on Polis’s own page for the topic.'],
+  ['importance_enabled', '“This is important” button', 'People can mark a statement as important as they vote, on Polis’s own page.'],
+];
+
+// What a new topic gets when nothing is chosen here: Polis's own defaults.
+const POLIS_DEFAULTS = { vis_type: false, importance_enabled: false };
+
+// The automatic updates, each with its own switch under "Send updates".
+const UPDATES = [
+  ['notifyStatements', 'New statements', 'To a topic’s followers, at most once an hour per topic.'],
+  ['notifyTopics', 'New topics', 'To people who asked to hear about everything new.'],
+  ['notifyClosed', 'Topic closed, with results', 'To its followers. Results you’ve hidden stay hidden.'],
+  ['notifyReminder', 'Weekly reminder', '“Statements waiting for your vote”, at most once a week.'],
+{{#if modules.petitions}}  ['notifyPetitions', 'New petitions', 'To people who asked to hear about everything new.'],
+  ['notifyOrganizers', 'Petition organizers', 'Signature counts, and paper sheets waiting to be checked.'],
+{{/if}}];
+const updatesCount = (s) => { const n = UPDATES.filter(([k]) => s[k]).length; return n === UPDATES.length ? `all ${n} on` : `${n} of ${UPDATES.length} on`; };
+
+views.settings = async (el) => {
+  const [{ settings: s }, { admins }] = await Promise.all([api('settings'), api('admins')]);
+  const d = s.topicDefaults || {};
+  el.innerHTML = `<div class="fade-in">
+    <h1>Settings</h1>
+    <p class="lede">What residents can do on the forum, and what they hear about. Changes take effect at once.</p>
+    <section class="card"><h2>Residents can…</h2><div class="rows" style="margin-top:0.6rem">
+      ${switchRow({ id: 'sw-topics', title: 'Start topics', desc: 'The “Start a new topic” form on the home page.', on: s.topics })}
+      ${switchRow({ id: 'sw-statements', title: 'Add statements', desc: 'Write their own statements in open topics. You can also turn this off for one topic under Topics.', on: s.statements })}
+{{#if modules.petitions}}      ${switchRow({ id: 'sw-petitions', title: 'Start petitions', desc: 'Residents with a confirmed email can start one.', on: s.petitions })}
+      ${switchRow({ id: 'sw-signerComments', title: 'Comment when signing a petition', desc: 'A short public “why I signed”. Off also hides the comments already there.', on: s.signerComments })}
+      ${switchRow({ id: 'sw-petitionEmails', title: 'Email their signers about a new petition', desc: 'Organizers only, to signers who asked for it. Once per petition, and every email has a link to stop them.', on: s.petitionEmails })}
+{{/if}}    </div></section>
+    <section class="card"><h2>Notifications</h2><div class="rows" style="margin-top:0.6rem">
+      ${switchRow({ id: 'sw-notify', title: 'Send updates', desc: 'Automatic notifications and emails to people who follow topics or petitions. Off pauses them all. Sign-in emails and your announcements still go.', on: s.notify })}
+      ${switchRow({ id: 'sw-push', title: 'Phone notifications', desc: 'Updates on phones and computers, turned on in one tap. Off, updates go by email only.', on: s.push })}
+      ${switchRow({ id: 'sw-signups', title: 'Sign up for updates', desc: 'New people can turn on notifications or email updates. People already signed up keep theirs.', on: s.signups })}
+    </div>
+    <details class="adv" id="adv-updates"><summary>Which updates go out <span class="summary-note" id="upd-count">${updatesCount(s)}</span></summary><div class="adv-body">
+      <p class="note" id="upd-paused" ${s.notify ? 'hidden' : ''}>Send updates is off, so none of these go out.</p>
+      <div class="rows">${UPDATES.map(([k, title, desc]) => switchRow({ id: 'upd-' + k, title, desc, on: s[k], disabled: !s.notify })).join('')}</div>
+    </div></details></section>
+    <section class="card"><h2>Moderation</h2><div class="rows" style="margin-top:0.6rem">
+      ${switchRow({ id: 'sw-review', title: 'Review statements before they appear', desc: 'New statements wait under Topics until you approve them. Applies to every open topic now, and to new ones.', on: s.review })}
+    </div>
+    <details class="adv" id="adv-defaults"><summary>Advanced: Polis features for new topics</summary><div class="adv-body">
+      <p class="note">Polis’s own features. They apply to topics started from now on; change one topic under Topics → Advanced.</p>
+      <div class="rows">${ADVANCED.map(([k, t, desc]) => switchRow({ id: 'def-' + k, title: t, desc, on: k in d ? !!d[k] : POLIS_DEFAULTS[k] })).join('')}</div>
+    </div></details></section>
+    <section class="card"><div class="row" style="padding:0">
+      <div class="row-text"><div class="row-title">Admins</div><div class="row-desc">${plural(admins.length, 'person', 'people')} can sign in here.</div></div>
+      <button class="btn btn-outline btn-small" data-go="#admins">Manage</button></div></section>
+  </div>`;
+  $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  for (const k of ['topics', 'statements', 'signups'{{#if modules.petitions}}, 'petitions', 'signerComments', 'petitionEmails'{{/if}}]) {
+    wireSwitch('sw-' + k, async (v) => { await api('settings', { [k]: v }); });
+  }
+  wireSwitch('sw-review', async (v) => {
+    const r = await api('settings', { review: v });
+    return r.applied.failed ? `${r.applied.topics} of ${r.applied.topics + r.applied.failed} topics` : `${plural(r.applied.topics, 'topic')}`;
+  });
+  for (const [k] of ADVANCED) {
+    wireSwitch('def-' + k, async (v) => { d[k] = v; await api('settings', { topicDefaults: d }); });
+  }
+  wireSwitch('sw-notify', async (v) => {
+    await api('settings', { notify: v });
+    $('#upd-paused').hidden = v;
+    UPDATES.forEach(([k]) => { $('#upd-' + k).disabled = !v; });
+  });
+  wireSwitch('sw-push', async (v) => { await api('settings', { push: v }); });
+  for (const [k] of UPDATES) {
+    wireSwitch('upd-' + k, async (v) => {
+      const { settings: now } = await api('settings', { [k]: v });
+      $('#upd-count').textContent = updatesCount(now);
+    });
+  }
+};
+
+// ---------------------------------------------------------------- topics
+let topicFilter = 'open';
+views.topics = async (el, z) => {
+  if (z === 'new') return newTopic(el);
+  if (z) return topicView(el, z);
+  const { topics } = await api('topics');
+  setBadges(topics.reduce((n, t) => n + t.waiting, 0), null);
+  const list = topics.filter((t) => topicFilter === 'all' || (topicFilter === 'open') === t.open);
+  el.innerHTML = `<div class="fade-in">
+    <div class="section-head"><div><h1>Topics</h1><p class="lede" style="margin-bottom:0.8rem">Open or close a topic, choose what residents can do in it, and review statements.</p></div>
+      <button class="btn btn-primary" data-go="#topics/new">+ New topic</button></div>
+    <div class="filters" style="margin-bottom:0.9rem">${[['open', 'Open'], ['closed', 'Closed'], ['all', 'All']].map(([k, l]) => `<button class="seg" data-f="${k}" aria-pressed="${topicFilter === k}">${l} <span class="muted">${k === 'all' ? topics.length : topics.filter((t) => (k === 'open') === t.open).length}</span></button>`).join('')}</div>
+    ${list.length ? list.map((t) => `<button class="item" data-go="#topics/${encodeURIComponent(t.zinvite)}">
+        <div class="item-main"><div class="item-title">${esc(t.topic)}</div>
+        <div class="item-meta"><span>${t.statements === null ? '—' : plural(t.statements, 'statement')}</span><span>${plural(t.participants, 'participant')}</span><span>${num(t.followers)} following</span>${!t.statementsOpen ? '<span>No new statements</span>' : ''}${!t.results ? '<span>Results hidden</span>' : ''}</div></div>
+        ${t.waiting ? `<span class="badge b-warn">▲ ${t.waiting} to review</span>` : ''}
+        <span class="badge ${t.open ? 'b-open' : 'b-closed'}">${t.open ? 'Open' : 'Closed'}</span><span class="chev">›</span></button>`).join('')
+      : `<div class="card empty">No ${topicFilter === 'all' ? '' : topicFilter} topics.</div>`}
+  </div>`;
+  $$('[data-f]', el).forEach((b) => b.addEventListener('click', () => { topicFilter = b.dataset.f; render(); }));
+  $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+};
+
+let stFilter = 'showing';
+async function topicView(el, z) {
+  const t = await api('topic?z=' + encodeURIComponent(z));
+  const waiting = t.review ? t.statements.filter((s) => s.mod === 0) : [];
+  const shown = t.statements.filter((s) => s.mod !== -1 && !(t.review && s.mod === 0));
+  const hidden = t.statements.filter((s) => s.mod === -1);
+  const stRow = (s, kind) => `<div class="statement ${kind === 'hidden' ? 'hidden-st' : ''}" data-tid="${s.tid}">
+    <div class="statement-text">${esc(s.txt)}<span class="votes">${s.agree} agree · ${s.disagree} disagree · ${s.pass} pass · ${fmtDate(s.created)}</span></div>
+    <div class="actions">${kind === 'waiting' ? `<button class="btn btn-primary btn-small" data-mod="1">Approve</button><button class="btn btn-danger btn-small" data-mod="-1">Hide</button>`
+      : kind === 'hidden' ? `<button class="btn btn-outline btn-small" data-mod="1">Show again</button>` : `<button class="btn btn-outline btn-small" data-mod="-1">Hide</button>`}</div></div>`;
+  el.innerHTML = `<div class="fade-in">
+    <button class="back" data-go="#topics">‹ All topics</button>
+    <div class="section-head"><div style="flex:1;min-width:16rem">
+      <div id="title-view"><h1>${esc(t.topic)}</h1>${t.description ? `<p class="lede" style="margin-bottom:0.4rem">${esc(t.description)}</p>` : ''}
+        <p class="muted" style="margin-bottom:1rem"><span class="badge ${t.open ? 'b-open' : 'b-closed'}" style="margin-right:0.35rem">${t.open ? 'Open' : 'Closed'}</span>${plural(t.participants, 'participant')} · ${num(t.followers)} following · <a href="${esc(t.url)}" target="_blank" rel="noopener" class="link">View on the forum ↗</a> · <button class="link" id="edit-title">Edit wording</button></p></div>
+      <form id="title-edit" hidden style="margin-bottom:1rem"><label class="f" for="t-title">Title</label><input type="text" id="t-title" maxlength="140" value="${esc(t.topic)}">
+        <label class="f" for="t-desc">Description <span>(optional)</span></label><textarea id="t-desc" maxlength="600">${esc(t.description)}</textarea>
+        <div style="display:flex;gap:0.5rem;margin-top:0.8rem"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-outline" type="button" id="cancel-edit">Cancel</button></div></form>
+    </div></div>
+
+    <section class="card"><div class="rows">
+      ${switchRow({ id: 'tp-open', title: 'Open for voting', desc: `Closed topics stay readable but take no votes or statements.${t.alerts.closed ? ' Followers are told when a topic closes.' : ''}`, on: t.open })}
+      ${t.forumStatements ? switchRow({ id: 'tp-statementsOpen', title: 'Residents can add statements', desc: 'Off: people vote on the statements already here.', on: t.statementsOpen })
+        : switchRow({ id: 'tp-statementsOpen', title: 'Residents can add statements', desc: 'Off for the whole forum. Turn it on in Settings.', on: false, disabled: true })}
+      ${switchRow({ id: 'tp-review', title: 'Review statements first', desc: 'New statements wait below until you approve them.', on: t.review })}
+      ${switchRow({ id: 'tp-results', title: 'Show results to residents', desc: 'Results and charts on the forum, and on Polis’s own page for the topic.', on: t.results })}
+    </div>
+    <details class="adv"><summary>Advanced: Polis features</summary><div class="adv-body">
+      <p class="note">Polis’s own features for this topic. Most show on Polis’s own page for it, not on the forum’s.</p>
+      <div class="rows">${ADVANCED.map(([k, title, desc]) => switchRow({ id: 'tadv-' + k, title, desc, on: !!t.advanced[k] })).join('')}</div>
+      <p class="muted" style="margin-top:0.9rem"><a class="link" href="${esc(t.polisPage)}" target="_blank" rel="noopener">Polis’s own page ↗</a> · <a class="link" href="${esc(t.polisUrl)}" target="_blank" rel="noopener">Polis console ↗</a> <span>(reports, data export, invite codes)</span></p>
+    </div></details></section>
+
+    ${waiting.length ? `<section class="card"><h2>Waiting for review <span class="badge b-warn">▲ ${waiting.length}</span></h2><p class="sub">Nobody sees these until you approve them.</p><div style="margin-top:0.5rem">${waiting.map((s) => stRow(s, 'waiting')).join('')}</div></section>` : ''}
+
+    <section class="card"><div class="section-head"><h2>Statements</h2>
+      <div class="filters">${t.open ? '<button class="btn btn-outline btn-small" id="add-st">+ Add statements</button>' : ''}<button class="seg" data-sf="showing" aria-pressed="${stFilter === 'showing'}">Showing ${shown.length}</button><button class="seg" data-sf="hidden" aria-pressed="${stFilter === 'hidden'}">Hidden ${hidden.length}</button></div></div>
+      <form id="add-form" hidden style="margin-top:0.6rem"><label class="f" for="add-text" style="margin-top:0">New statements <span>(one per line, up to 140 characters each)</span></label>
+        <textarea id="add-text" rows="3" placeholder="Feed the pigeons only in one spot"></textarea>
+        <p class="muted" style="margin-top:0.35rem">From the forum itself. They show at once, even with review on${t.alerts.statements ? ', and followers get the usual new-statements alert' : ''}.</p>
+        <div style="display:flex;gap:0.5rem;margin-top:0.6rem"><button class="btn btn-primary" type="submit">Add</button><button class="btn btn-outline" type="button" id="add-cancel">Cancel</button></div></form>
+      <div style="margin-top:0.5rem" id="st-list">${(stFilter === 'showing' ? shown : hidden).map((s) => stRow(s, stFilter === 'hidden' ? 'hidden' : 'shown')).join('') || `<div class="empty">${stFilter === 'hidden' ? 'Nothing hidden.' : waiting.length ? 'None showing yet. Approve the ones above.' : 'No statements yet.'}</div>`}</div>
+    </section>
+  </div>`;
+  $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  $$('[data-sf]', el).forEach((b) => b.addEventListener('click', () => { stFilter = b.dataset.sf; render(); }));
+  const save = (body) => api('topic', { zinvite: z, ...body });
+  wireSwitch('tp-open', async (v) => {
+    const ok = v ? await confirmBox('Reopen this topic?', `People can vote and add statements again.${t.followersBack ? ` ${plural(t.followersBack, 'person', 'people')} who followed it will follow it again.` : ''}`, 'Reopen')
+      : await confirmBox('Close this topic?', `It stops taking votes and statements.${t.alerts.closed ? ` Its followers are told within a few minutes${t.results ? ', with the results' : ''}.` : ''}`, 'Close topic', true);
+    if (!ok) throw new Error('Nothing changed.');
+    await save({ open: v });
+    setTimeout(render, 400);
+  });
+  wireSwitch('tp-statementsOpen', (v) => save({ statementsOpen: v }));
+  wireSwitch('tp-review', (v) => save({ review: v }).then(() => setTimeout(render, 600)));
+  wireSwitch('tp-results', (v) => save({ results: v }));
+  for (const [k] of ADVANCED) wireSwitch('tadv-' + k, (v) => save({ advanced: { [k]: v } }));
+  $('#add-st', el)?.addEventListener('click', () => { $('#add-form').hidden = false; $('#add-text').focus(); });
+  $('#add-cancel', el).addEventListener('click', () => { $('#add-form').hidden = true; });
+  $('#add-form', el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.submitter || $('#add-form button[type=submit]'); btn.disabled = true;
+    try {
+      const r = await api('statements-add', { zinvite: z, statements: $('#add-text').value.split('\n') });
+      toast([r.added && `${plural(r.added, 'statement')} added.`, r.repeated && `${plural(r.repeated, 'was', 'were')} already there.`, r.failed && `${num(r.failed)} didn’t go in. Try again.`].filter(Boolean).join(' '));
+      stFilter = 'showing'; render();
+    } catch (err) { toast(err.message); btn.disabled = false; }
+  });
+  $('#edit-title', el).addEventListener('click', () => { $('#title-view').hidden = true; $('#title-edit').hidden = false; $('#t-title').focus(); });
+  $('#cancel-edit', el).addEventListener('click', () => { $('#title-view').hidden = false; $('#title-edit').hidden = true; });
+  $('#title-edit', el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await save({ topic: $('#t-title').value, description: $('#t-desc').value }); toast('Saved.'); render(); } catch (err) { toast(err.message); }
+  });
+  $$('[data-mod]', el).forEach((b) => b.addEventListener('click', async () => {
+    const row = b.closest('[data-tid]');
+    b.disabled = true;
+    try {
+      await api('statement', { zinvite: z, tid: +row.dataset.tid, mod: +b.dataset.mod });
+      row.style.transition = 'opacity .25s ease'; row.style.opacity = '0';
+      toast(+b.dataset.mod === 1 ? 'Statement shown.' : 'Statement hidden.');
+      setTimeout(render, 280);
+    } catch (err) { b.disabled = false; toast(err.message); }
+  }));
+}
+
+async function newTopic(el) {
+  const { settings: s } = await api('settings');
+  el.innerHTML = `<div class="fade-in">
+    <button class="back" data-go="#topics">‹ All topics</button>
+    <h1>New topic</h1><p class="lede">A question for the community, and a few statements to start the voting.</p>
+    <form class="card" id="nt">
+      <label class="f" for="nt-title" style="margin-top:0">Title</label><input type="text" id="nt-title" maxlength="140" required placeholder="Should the farmers market run year-round?">
+      <label class="f" for="nt-desc">Description <span>(optional)</span></label><textarea id="nt-desc" maxlength="600" placeholder="A sentence or two of context."></textarea>
+      <label class="f">Starting statements <span>(people vote agree / disagree on each)</span></label>
+      <div id="nt-sts">${[0, 1, 2].map((i) => `<input type="text" class="nt-st" maxlength="140" style="margin-top:${i ? '0.5rem' : 0}" placeholder="${['One clear point of view', 'A different one', 'A middle ground'][i]}">`).join('')}</div>
+      <button type="button" class="link" id="nt-more" style="margin-top:0.6rem">+ Another statement</button>
+      <div class="rows" style="margin-top:1rem">
+        ${switchRow({ id: 'nt-statements', title: 'Residents can add statements', on: s.statements })}
+        ${switchRow({ id: 'nt-review', title: 'Review statements first', on: s.review })}
+      </div>
+      <div style="display:flex;gap:0.5rem;margin-top:1.2rem"><button class="btn btn-primary" type="submit">Create topic</button><button class="btn btn-outline" type="button" data-go="#topics">Cancel</button></div>
+    </form></div>`;
+  $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  for (const id of ['nt-statements', 'nt-review']) $('#' + id).addEventListener('click', (e) => { const b = e.currentTarget; b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); });
+  $('#nt-more').addEventListener('click', () => {
+    if ($$('.nt-st').length >= 10) return;
+    $('#nt-sts').insertAdjacentHTML('beforeend', '<input type="text" class="nt-st" maxlength="140" style="margin-top:0.5rem">');
+    $$('.nt-st').at(-1).focus();
+  });
+  $('#nt').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true; btn.textContent = 'Creating…';
+    try {
+      const r = await api('topic-create', {
+        topic: $('#nt-title').value, description: $('#nt-desc').value,
+        statements: $$('.nt-st').map((i) => i.value).filter(Boolean),
+        statementsOpen: $('#nt-statements').getAttribute('aria-checked') === 'true',
+        review: $('#nt-review').getAttribute('aria-checked') === 'true',
+      });
+      toast('Topic created.');
+      go('#topics/' + encodeURIComponent(r.zinvite));
+    } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = 'Create topic'; }
+  });
+}
+
+// ---------------------------------------------------------------- people
+const PLATFORM = { android: 'Android', iphone: 'iPhone', mac: 'Mac', windows: 'Windows', linux: 'Linux', other: 'Browser' };
+let peopleQuery = '';
+views.people = async (el) => {
+  const d = await api('people?q=' + encodeURIComponent(peopleQuery));
+  el.innerHTML = `<div class="fade-in">
+    <h1>People</h1><p class="lede">Everyone with an account. Remove a device, or delete an account when someone asks.</p>
+    <div class="card"><div class="section-head" style="margin-bottom:0.6rem"><input type="search" id="pq" placeholder="Search by name or email" value="${esc(peopleQuery)}" style="max-width:22rem"><span class="muted">${plural(d.total, 'person', 'people')}</span></div>
+    ${d.people.length ? d.people.map((p) => `<div class="person" data-id="${esc(p.id)}">
+      <div class="avatar">${esc((p.name || p.email || '?').trim()[0].toUpperCase())}</div>
+      <div style="flex:1;min-width:0">
+        <div class="item-title">${esc(p.name || 'No name')}</div>
+        <div class="item-meta">${p.email ? `<span>${esc(p.email)}${p.emailVerified ? '' : ' (not confirmed)'}</span>` : ''}${p.whatsapp ? `<span>WhatsApp ${esc(p.whatsapp)} (off)</span>` : ''}<span>Joined ${fmtDate(p.created)}</span>
+          <span>${p.allTopics ? 'Every new topic' : p.following.length ? `Following ${esc(p.following.slice(0, 2).join(', '))}${p.following.length > 2 ? ` +${p.following.length - 2}` : ''}` : 'Following nothing'}</span></div>
+        ${p.devices.length ? `<div class="devices">${p.devices.map((v) => `<span class="dev">🔔 ${PLATFORM[v.platform] || 'Device'} · ${fmtDate(v.created)}<button title="Remove this device" aria-label="Remove ${PLATFORM[v.platform] || 'device'}" data-dev="${esc(v.id)}">×</button></span>`).join('')}</div>` : ''}
+      </div>
+      <button class="btn btn-danger btn-small" data-del>Delete</button></div>`).join('') : '<div class="empty">Nobody matches.</div>'}
+    </div></div>`;
+  let t;
+  $('#pq').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { peopleQuery = e.target.value; render(); }, 300); });
+  if (peopleQuery) { const q = $('#pq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  $$('[data-dev]', el).forEach((b) => b.addEventListener('click', async () => {
+    const id = b.closest('[data-id]').dataset.id;
+    if (!(await confirmBox('Remove this device?', 'It stops getting notifications. The person can turn them on again.', 'Remove', true))) return;
+    try { await api('person-device', { id, deviceId: b.dataset.dev }); toast('Device removed.'); render(); } catch (e) { toast(e.message); }
+  }));
+  $$('[data-del]', el).forEach((b) => b.addEventListener('click', async () => {
+    const row = b.closest('[data-id]');
+    const name = $('.item-title', row).textContent;
+    if (!(await confirmBox(`Delete ${name}’s account?`, 'Their name, email, devices and follows are deleted. Their votes stay, anonymous. Petitions they organized stay up. This can’t be undone.', 'Delete account', true))) return;
+    try { await api('person-delete', { id: row.dataset.id }); toast('Account deleted.'); render(); } catch (e) { toast(e.message); }
+  }));
+};
+
+// ---------------------------------------------------------------- announcements
+views.announce = async (el) => {
+  const [{ topics }, { settings: s }] = await Promise.all([api('topics'), api('settings')]);
+  const open = topics.filter((t) => t.open);
+  el.innerHTML = `<div class="fade-in">
+    <h1>Announcements</h1><p class="lede">Send everyone getting updates, or one topic’s followers, ${s.push ? 'a notification and an email' : 'an email'}.</p>
+    <div class="compose">
+      <form class="card" id="an">
+        <label class="f" for="an-title" style="margin-top:0">Title</label><input type="text" id="an-title" maxlength="80" required placeholder="{{jsh:examples.announcement.title}}">
+        <label class="f" for="an-msg">Message</label><textarea id="an-msg" maxlength="300" placeholder="{{jsh:examples.announcement.body}}"></textarea><div class="counter" id="an-count">0 / 300</div>
+        <label class="f" for="an-link">Opens</label><select id="an-link"><option value="home">The forum’s home page</option>{{#if modules.petitions}}<option value="petitions">Petitions</option>{{/if}}${open.map((t) => `<option value="${esc(t.zinvite)}">${esc(t.topic)}</option>`).join('')}</select>
+        <label class="f" for="an-aud">Send to</label><select id="an-aud"><option value="all">Everyone getting updates</option>${open.map((t) => `<option value="${esc(t.zinvite)}">Followers of “${esc(t.topic)}”</option>`).join('')}</select>
+        <label class="f">As</label><div class="checks"><label><input type="checkbox" id="an-push" ${s.push ? 'checked' : 'disabled'}> Notification</label><label><input type="checkbox" id="an-email" ${s.push ? '' : 'checked'}> Email</label></div>
+        ${s.push ? '' : '<p class="muted" style="margin-top:0.35rem">Phone notifications are off in Settings, so this goes by email.</p>'}
+        <p class="reach" id="an-reach"></p>
+        <button class="btn btn-primary" type="submit" id="an-send" style="margin-top:0.6rem">Send</button>
+      </form>
+      <div><div class="phone" aria-label="Preview on a phone">
+        <div class="phone-time" id="pv-time"></div><div class="phone-date" id="pv-date"></div>
+        <div class="notif"><div class="notif-icon"><img src="/icon-192.png" alt="" style="display:block;width:100%;height:100%;border-radius:inherit"></div><div style="flex:1;min-width:0"><div class="notif-app"><span>{{jsh:shortName}}</span><span>now</span></div>
+          <div class="notif-title" id="pv-title">{{jsh:examples.announcement.title}}</div><div class="notif-body" id="pv-body">{{jsh:examples.announcement.body}}</div></div></div>
+      </div><p class="muted" style="text-align:center;margin-top:0.6rem">How it shows on a lock screen</p></div>
+    </div></div>`;
+  const now = new Date();
+  $('#pv-time').textContent = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/, '');
+  $('#pv-date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const body = () => {
+    const aud = $('#an-aud').value;
+    return { title: $('#an-title').value, message: $('#an-msg').value, link: $('#an-link').value,
+      audience: aud === 'all' ? 'all' : 'topic', zinvite: aud === 'all' ? undefined : aud,
+      push: $('#an-push').checked, email: $('#an-email').checked };
+  };
+  let reachT, reach = null;
+  const refresh = () => {
+    $('#pv-title').textContent = $('#an-title').value || '{{js:examples.announcement.title}}';
+    $('#pv-body').textContent = $('#an-msg').value || '{{js:examples.announcement.body}}';
+    $('#an-count').textContent = `${$('#an-msg').value.length} / 300`;
+    clearTimeout(reachT);
+    reachT = setTimeout(async () => {
+      try {
+        reach = await api('announce', { ...body(), title: body().title || 'Preview', dryRun: true });
+        const parts = [];
+        if (body().push) parts.push(plural(reach.devices, 'device'));
+        if (body().email) parts.push(plural(reach.emails, 'email'));
+        $('#an-reach').innerHTML = `Reaches <b>${plural(reach.people, 'person', 'people')}</b>${parts.length ? `: ${parts.join(' and ')}` : ''}.`;
+      } catch {}
+    }, 250);
+  };
+  ['#an-title', '#an-msg'].forEach((s) => $(s).addEventListener('input', refresh));
+  ['#an-link', '#an-aud', '#an-push', '#an-email'].forEach((s) => $(s).addEventListener('change', refresh));
+  refresh();
+  $('#an').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const b = body();
+    if (!b.push && !b.email) return toast('Choose notification, email, or both.');
+    if (!(await confirmBox('Send this announcement?', `“${b.title}” goes to ${reach ? plural(reach.people, 'person', 'people') : 'everyone selected'} now. It can’t be taken back.`, 'Send now'))) return;
+    const btn = $('#an-send'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await api('announce', b);
+      toast(`Sending to ${plural(r.people, 'person', 'people')} now.`);
+      $('#an-title').value = ''; $('#an-msg').value = ''; refresh();
+    } catch (err) { toast(err.message); }
+    btn.disabled = false; btn.textContent = 'Send';
+  });
+};
+
+// ---------------------------------------------------------------- petitions + reports
+let reportFilter = 'new';
+views.petitions = async (el) => {
+  const [{ petitions }, { reports }] = await Promise.all([{{#if modules.petitions}}api('petitions'){{else}}Promise.resolve({ petitions: [] }){{/if}}, api('reports')]);
+  setBadges(null, reports.filter((r) => !r.done).length);
+  const shownReports = reports.filter((r) => (reportFilter === 'new') !== r.done);
+  el.innerHTML = `<div class="fade-in">
+    {{#if modules.petitions}}<h1>Petitions &amp; reports</h1><p class="lede">Close a petition, take a name off when someone asks, and read what people report.</p>{{else}}<h1>Reports</h1><p class="lede">Read what people report.</p>{{/if}}
+{{#if modules.petitions}}    <section class="card"><h2>Petitions</h2>
+      ${petitions.length ? petitions.map((p) => `<div class="person" data-pid="${esc(p.id)}" style="display:block">
+        <div style="display:flex;gap:1rem;align-items:flex-start"><div style="flex:1;min-width:0"><div class="item-title">${esc(p.title)}</div>
+          <div class="item-meta"><span>By ${esc(p.organizer)}</span><span>${plural(p.counts.total, 'signature')}</span><span>${p.counts.online} online · ${p.counts.paper} paper</span><span>Started ${fmtDate(p.created)}</span></div>
+          ${p.newsSent ? `<p class="muted" style="font-size:0.8rem;margin-top:0.35rem">The organizer emailed ${plural(p.newsSent.to, 'person', 'people')} about it on ${fmtDate(p.newsSent.at)}${p.newsSent.note ? `, with a note: “${esc(p.newsSent.note)}”` : '.'}</p>` : ''}
+          ${p.goal ? `<div class="meter" role="img" aria-label="${p.counts.total} of ${p.goal}"><span style="width:${Math.min(100, (p.counts.total / p.goal) * 100)}%"></span></div><div class="muted" style="font-size:0.74rem;margin-top:0.2rem">${num(p.counts.total)} of ${num(p.goal)}</div>` : ''}</div>
+          <span class="badge ${p.status === 'open' ? 'b-open' : 'b-closed'}">${p.status === 'open' ? 'Open' : 'Closed'}</span></div>
+        <div class="actions" style="justify-content:flex-start;margin-top:0.6rem"><a class="btn btn-outline btn-small" href="${esc(p.url)}" target="_blank" rel="noopener">View ↗</a>
+          <button class="btn btn-outline btn-small" data-signers>Signers</button>
+          <button class="btn ${p.status === 'open' ? 'btn-danger' : 'btn-outline'} btn-small" data-status="${p.status === 'open' ? 'closed' : 'open'}">${p.status === 'open' ? 'Close' : 'Reopen'}</button></div>
+        <div class="signers" hidden></div></div>`).join('') : '<div class="empty">No petitions yet.</div>'}
+    </section>
+{{/if}}    <section class="card"><div class="section-head"><h2>Bug reports</h2>
+      <div class="filters"><button class="seg" data-rf="new" aria-pressed="${reportFilter === 'new'}">New ${reports.filter((r) => !r.done).length}</button><button class="seg" data-rf="done" aria-pressed="${reportFilter === 'done'}">Done ${reports.filter((r) => r.done).length}</button></div></div>
+      <div style="margin-top:0.5rem">${shownReports.map((r) => `<div class="report ${r.done ? 'done' : ''}" data-rid="${esc(r.id)}"><div style="flex:1;min-width:0"><div class="report-text">${esc(r.text)}</div>
+        <div class="muted" style="margin-top:0.3rem">${fmtDate(r.ts)}${r.contact ? ` · ${esc(r.contact)}` : ' · no contact left'}</div></div>
+        <button class="btn btn-outline btn-small" data-done="${!r.done}">${r.done ? 'Reopen' : 'Mark done'}</button></div>`).join('') || `<div class="empty">${reportFilter === 'new' ? 'Nothing new.' : 'Nothing done yet.'}</div>`}</div>
+    </section></div>`;
+  $$('[data-rf]', el).forEach((b) => b.addEventListener('click', () => { reportFilter = b.dataset.rf; render(); }));
+  $$('[data-done]', el).forEach((b) => b.addEventListener('click', async () => {
+    try { await api('report', { id: b.closest('[data-rid]').dataset.rid, done: b.dataset.done === 'true' }); render(); } catch (e) { toast(e.message); }
+  }));
+  $$('[data-status]', el).forEach((b) => b.addEventListener('click', async () => {
+    const id = b.closest('[data-pid]').dataset.pid;
+    const closing = b.dataset.status === 'closed';
+    if (closing && !(await confirmBox('Close this petition?', 'It stops taking signatures. The page and its names stay up. You can reopen it.', 'Close petition', true))) return;
+    try { await api('petition', { id, status: b.dataset.status }); toast(closing ? 'Petition closed.' : 'Petition reopened.'); render(); } catch (e) { toast(e.message); }
+  }));
+  $$('[data-signers]', el).forEach((b) => b.addEventListener('click', async () => {
+    const box = $('.signers', b.closest('[data-pid]'));
+    if (!box.hidden) { box.hidden = true; return; }
+    await showSigners(box, b.closest('[data-pid]').dataset.pid);
+  }));
+};
+
+async function showSigners(box, id) {
+  const { signers } = await api('petition-signers?id=' + encodeURIComponent(id));
+  box.hidden = false;
+  box.innerHTML = `<div class="note" style="margin-top:0.8rem"><input type="search" placeholder="Find a name" class="sq" style="margin-bottom:0.5rem">
+    <div class="slist">${signers.map((s) => `<div class="statement ${s.removed ? 'hidden-st' : ''}" data-sid="${esc(s.id)}" data-name="${esc(s.name.toLowerCase())}">
+      <div class="statement-text">${s.erased ? 'Deleted at the signer’s request' : esc(s.name)}<span class="votes">${s.source === 'web' ? 'Online' : 'Paper'} · ${fmtDate(s.ts)}${s.confirmed ? '' : ' · not confirmed'}${s.removed && !s.erased ? ` · removed by the organizer (${esc(s.removeReason)})` : ''}</span></div>
+      ${s.erased ? '' : '<div class="actions"><button class="btn btn-danger btn-small" data-remove>Delete</button></div>'}</div>`).join('') || '<div class="empty">No signatures yet.</div>'}</div></div>`;
+  $('.sq', box).addEventListener('input', (e) => { const q = e.target.value.toLowerCase(); $$('[data-sid]', box).forEach((r) => { r.hidden = q && !r.dataset.name.includes(q); }); });
+  $$('[data-remove]', box).forEach((b) => b.addEventListener('click', async () => {
+    const sid = b.closest('[data-sid]').dataset.sid;
+    if (!(await confirmBox('Delete this signature?', 'For when the signer asks. Their name, address, email and drawing are deleted, and it leaves the count. This can’t be undone.', 'Delete', true))) return;
+    try { await api('petition-signature', { id, sigId: sid, reason: 'asked to be removed' }); toast('Signature deleted.'); await showSigners(box, id); } catch (e) { toast(e.message); }
+  }));
+}
+
+// ---------------------------------------------------------------- admins
+views.admins = async (el) => {
+  const d = await api('admins');
+  const seen = (a) => a.lastSignIn ? `Last signed in ${fmtDate(a.lastSignIn)}` : 'Hasn’t signed in yet';
+  el.innerHTML = `<div class="fade-in">
+    <button class="back" data-go="#settings">‹ Settings</button>
+    <h1>Admins</h1><p class="lede">Who can sign in here. Admins can do everything on this page; owners can also add and remove admins.</p>
+    ${d.owner ? `<form class="card" id="ad-add">
+      <label class="f" for="ad-email" style="margin-top:0">Add an admin</label>
+      <div class="add-row"><input type="email" id="ad-email" required placeholder="name@example.org" autocomplete="off"><button class="btn btn-primary" type="submit">Add</button></div>
+      <p class="muted" style="margin-top:0.55rem">We email them how to sign in. Every sign-in needs a link sent to their address.</p>
+    </form>` : ''}
+    <section class="card">${d.admins.map((a) => `<div class="person" data-email="${esc(a.email)}">
+      <div class="avatar">${esc(a.email[0].toUpperCase())}</div>
+      <div style="flex:1;min-width:0">
+        <div class="item-title" style="overflow-wrap:anywhere">${esc(a.email)}${a.you ? ' <span class="you">(you)</span>' : ''}</div>
+        <div class="item-meta"><span class="badge ${a.owner ? 'b-open' : 'b-closed'}">${a.owner ? 'Owner' : 'Admin'}</span>
+          <span>${a.owner ? 'Set on the server' : `Added by ${esc(a.addedBy)} · ${fmtDate(a.added)}`}</span><span>${seen(a)}</span></div>
+      </div>
+      ${d.owner && !a.owner ? '<button class="btn btn-danger btn-small" data-remove>Remove</button>' : ''}</div>`).join('')}
+    </section>
+    ${d.owner ? '' : '<p class="note">Only an owner can add or remove admins.</p>'}
+  </div>`;
+  $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  $('#ad-add', el)?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.submitter || $('#ad-add button'); btn.disabled = true;
+    try { await api('admin-add', { email: $('#ad-email').value }); toast('Admin added. We’ve emailed them.'); render(); }
+    catch (err) { toast(err.message); btn.disabled = false; }
+  });
+  $$('[data-remove]', el).forEach((b) => b.addEventListener('click', async () => {
+    const email = b.closest('[data-email]').dataset.email;
+    if (!(await confirmBox(`Remove ${email}?`, 'They’re signed out at once and can’t sign in here again unless an owner adds them back.', 'Remove admin', true))) return;
+    try { await api('admin-remove', { email }); toast('Admin removed.'); render(); } catch (e) { toast(e.message); }
+  }));
+};
+
+// ---------------------------------------------------------------- start
+(async function start() {
+  try {
+    me = await api('me');
+  } catch { return; }
+  $('#who').textContent = me.email;
+  $('#signin').hidden = true;
+  $('#app').hidden = false;
+  if (location.search) history.replaceState(null, '', '/admin' + location.hash);
+  render();
+  api('overview').then((o) => setBadges(o.topics.waiting, o.reports.open)).catch(() => {});
+})();
+</script>
+</body>
+</html>

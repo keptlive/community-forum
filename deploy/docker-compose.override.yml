@@ -1,0 +1,28 @@
+# Polis docker compose override for a Community Forum deployment.
+# Copy next to Polis's docker-compose.yml (in your checkout of the fork,
+# https://github.com/keptlive/polis/tree/keptlive).
+services:
+  # Host nginx serves ports 80/443 (deploy/nginx-vhost.conf.example), so
+  # Polis's own proxy container stays out of `up` runs.
+  nginx-proxy:
+    profiles: ["disabled"]
+
+  # The API on loopback only, for host nginx and the hub (server/polis-server.js).
+  server:
+    ports:
+      - "127.0.0.1:5000:5000"
+
+  # The participation client on loopback only; host nginx fronts it.
+  client-participation-alpha:
+    ports: !override
+      - "127.0.0.1:4321:4321"
+
+  # Delphi (AI narrative reports) is not used by the forum and crash-loops
+  # without MinIO/DynamoDB. Keep it disabled.
+  delphi:
+    profiles: ["disabled"]
+
+  # Ollama (a local model server for Delphi) publishes 0.0.0.0:11434 with no
+  # authentication. The forum does not use it: keep it disabled.
+  ollama:
+    profiles: ["disabled"]

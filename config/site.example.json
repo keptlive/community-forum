@@ -1,0 +1,53 @@
+{
+  "name": "Riverton Community Forum",
+  "shortName": "Riverton Forum",
+  "brand": { "lead": "Riverton", "em": "Community Forum" },
+  "wordmark": { "lead": "riverton.", "em": "forum", "label": "Riverton Forum home" },
+  "tagline": "Share perspectives. Find common ground. Shape the town.",
+  "description": "Vote on what matters in Riverton, and hear when there's something new.",
+  "place": { "name": "Riverton", "full": "the Town of Riverton", "kind": "town" },
+  "homeUrl": "/",
+  "timeZone": "America/Chicago",
+  "storagePrefix": "riverton",
+  "bugEmail": "",
+  "policyUpdated": "December 8, 2026",
+  "whatsappHistory": false,
+  "paths": {
+    "discussions": "/",
+    "calendar": "/calendar",
+    "petitions": "/petitions",
+    "mission": "/mission",
+    "privacy": "/privacy",
+    "tos": "/tos"
+  },
+  "modules": { "calendar": false, "petitions": true, "mission": true },
+  "examples": {
+    "topic": "Should the farmers market run year-round?",
+    "statement": "The town should keep the market open through winter.",
+    "announcement": { "title": "Town board meets Tuesday", "body": "7pm at Town Hall. The parking question is on the agenda." }
+  },
+  "hero": {
+    "kicker": "Riverton",
+    "deck": "Good conversations. Local plans. A say in what comes next.<br>A place to come together, right here in Riverton."
+  },
+  "disclaimer": "riverton.forum is an independent local project for Riverton and its neighbors. It is not an official Town of Riverton website, and it is not owned by any social media corporation or ad network.",
+  "legal": {
+    "petitionsTerms": "<strong>Petitions here are not legal filings.</strong> Nothing you create or sign on this site is a designating petition, a nominating petition, a referendum petition, or any other document governed by State Election Law or Town Law. Those have statutory forms, witness requirements and filing deadlines, and they do not accept electronic signatures. A petition here is a record of who asked for what. If you need a statutory petition, use the official form and speak to the Town Clerk."
+  },
+  "petitionsModule": "",
+  "petitions": {
+    "place": "Riverton",
+    "authority": "the Town",
+    "examples": {
+      "title": "Keep the River Road sidewalk plowed in winter",
+      "target": "the Riverton Town Board",
+      "body": "We ask the Town to add River Road between the station and the library to the priority snow-clearing route, so the walk to the train is passable before the first train on snow days.",
+      "update": "Delivered to the Town Clerk on 14 September; it is on the 6 October agenda."
+    },
+    "legal": {
+      "list": "<b>These are community petitions, not Town filings.</b> Nothing here is a designating petition, a referendum petition or any other document set by State Election Law or Town Law: those have their own forms and witness rules, and do not accept electronic signatures. If you are preparing one, use the official form and ask the Town Clerk.",
+      "page": "<b>This is a community petition, not a Town filing.</b> It is not a designating petition, a referendum petition, or any other document governed by State Election Law or Town Law, and it does not carry their legal effect. It is a record of who asked for what.",
+      "paper": "this is a community petition, not an official Town form. It is not a designating petition, a referendum petition, or any other filing governed by State Election Law or Town Law, and it does not carry their legal effect."
+    }
+  }
+}

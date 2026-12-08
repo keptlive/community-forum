@@ -1,0 +1,15 @@
+/* One variable Inter file covers every weight the pages use. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(/fonts/Inter.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'DM Serif Display';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/fonts/DMSerifDisplay-400.woff2) format('woff2');
+}

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mission — {{wordmarkText}}</title>
+  <meta name="description" content="Civic tools built for consensus and local community in {{place.full}} — a calm alternative to corporate social media.">
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link href="/fonts/fonts.css" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --paper: #f5f4ed;
+      --surface: #fffef9;
+      --ink: #203e35;
+      --green: #244b3b;
+      --green-mid: #2e6049;
+      --sage: #e8eee1;
+      --muted: #536257;
+      --faint: #667169;
+      --line: #d4dccf;
+      --warm: #eee7d7;
+      --warm-line: #d8cfb7;
+      --warm-ink: #5a4c36;
+      --focus: #98652f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #121815;
+        --surface: #1b241f;
+        --ink: #e4ebe6;
+        --green: #82cca2;
+        --green-mid: #2c684c;
+        --sage: #24332b;
+        --muted: #a6b7ab;
+        --faint: #849689;
+        --line: #2d3d34;
+        --warm: #25221a;
+        --warm-line: #3b3528;
+        --warm-ink: #d4c4a2;
+      }
+    }
+    body {
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    .forum-skip {
+      position: fixed; top: -100px; left: 16px; z-index: 2000;
+      background: #244b3b; color: #fff; padding: 12px 18px;
+      border-radius: 6px; text-decoration: none; font-weight: 600;
+    }
+    .forum-skip:focus { top: 10px; }
+    :is(a, button):focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 28px 56px; }
+    .forum-header {
+      display: flex; align-items: center; gap: 24px;
+      padding: 18px 0; border-bottom: 1px solid var(--line);
+    }
+    .forum-wordmark {
+      font: 400 28px/1 "DM Serif Display", Georgia, serif;
+      letter-spacing: -0.8px; color: var(--ink); text-decoration: none; white-space: nowrap;
+    }
+    .forum-wordmark em { font-style: italic; color: var(--green); }
+    .forum-nav {
+      display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; align-items: center;
+    }
+    .forum-nav a {
+      font-size: 13px; font-weight: 500; padding: 7px 13px;
+      border-radius: 999px; text-decoration: none; color: var(--muted);
+      transition: background-color 140ms, color 140ms;
+    }
+    .forum-nav a:hover { background: var(--sage); color: var(--ink); }
+    .forum-nav a[aria-current="page"] {
+      background: var(--sage); color: var(--ink); font-weight: 700;
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+
+    main { max-width: 780px; margin: 0 auto; padding-top: 36px; }
+    .hero h1 {
+      font: 400 clamp(34px, 5vw, 52px)/1.1 "DM Serif Display", Georgia, serif;
+      letter-spacing: -1.1px; color: var(--ink); max-width: 18ch;
+    }
+    .hero h1 em { font-style: italic; color: var(--green); }
+    .hero .lede {
+      margin-top: 18px; font-size: 17px; line-height: 1.7;
+      color: var(--muted); max-width: 60ch;
+    }
+
+    .statement {
+      margin-top: 30px;
+      border-left: 3px solid var(--green);
+      background: var(--sage);
+      border-radius: 0 12px 12px 0;
+      padding: 20px 24px;
+      font-size: 16px; line-height: 1.7; color: var(--ink);
+    }
+    .statement strong { font-weight: 700; }
+
+    .section { margin-top: 40px; }
+    .section h2 {
+      font: 400 clamp(24px, 3vw, 30px)/1.2 "DM Serif Display", Georgia, serif;
+      letter-spacing: -0.4px; margin-bottom: 14px; color: var(--ink);
+    }
+    .section p {
+      font-size: 15px; line-height: 1.78; color: var(--muted); max-width: 66ch;
+    }
+    .section p + p { margin-top: 12px; }
+
+    .contrast {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px; margin-top: 22px;
+    }
+    .contrast-card {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 12px; padding: 22px 22px 20px;
+    }
+    .contrast-card.ours {
+      border-color: var(--green-mid);
+      box-shadow: inset 0 3px 0 var(--green-mid);
+    }
+    .contrast-card h3 {
+      font: 600 14px/1.3 "Inter", system-ui, sans-serif;
+      color: var(--ink); margin-bottom: 12px;
+    }
+    .contrast-card ul { list-style: none; display: grid; gap: 10px; }
+    .contrast-card li {
+      font-size: 14px; line-height: 1.6; color: var(--muted);
+      padding-left: 18px; position: relative;
+    }
+    .contrast-card li::before {
+      content: "—"; position: absolute; left: 0; color: var(--faint);
+    }
+    .contrast-card.ours li::before {
+      content: "✓"; color: var(--green); font-weight: 700;
+    }
+
+    .tools {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px; margin-top: 18px;
+    }
+    .tool-card {
+      display: flex; flex-direction: column;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 12px; padding: 20px; text-decoration: none; color: inherit;
+      transition: border-color 140ms, background-color 140ms;
+    }
+    .tool-card:hover { border-color: var(--green-mid); background: var(--sage); }
+    .tool-card h3 {
+      font: 400 22px/1.2 "DM Serif Display", Georgia, serif;
+      color: var(--ink); margin-bottom: 8px;
+    }
+    .tool-card p {
+      font-size: 13.5px; line-height: 1.65; color: var(--muted); flex: 1;
+    }
+    .tool-card span {
+      margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--green);
+    }
+
+    .principles {
+      margin-top: 18px; background: var(--surface);
+      border: 1px solid var(--line); border-radius: 12px;
+      padding: 8px 24px;
+    }
+    .principle {
+      padding: 16px 0; border-bottom: 1px solid var(--line);
+    }
+    .principle:last-child { border-bottom: 0; }
+    .principle h3 {
+      font: 600 15px/1.4 "Inter", system-ui, sans-serif;
+      color: var(--ink); margin-bottom: 4px;
+    }
+    .principle p { font-size: 14px; line-height: 1.65; color: var(--muted); }
+
+    .note-box {
+      margin-top: 32px; background: var(--warm);
+      border: 1px solid var(--warm-line); border-radius: 12px;
+      padding: 20px 22px; font-size: 14px; line-height: 1.7; color: var(--warm-ink);
+    }
+    .note-box strong { color: var(--ink); }
+
+    .footer {
+      max-width: 780px; margin: 44px auto 0; padding-top: 20px;
+      border-top: 1px solid var(--line);
+      font-size: 13px; color: var(--faint);
+      display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+    }
+    .footer a { color: var(--muted); text-decoration: none; }
+    .footer a:hover { color: var(--ink); text-decoration: underline; }
+
+    @media (max-width: 720px) {
+      .wrap { padding: 0 14px 40px; }
+      .forum-header { flex-wrap: wrap; gap: 8px; padding: 12px 0 10px; }
+      .forum-wordmark { font-size: 22px; }
+      .forum-nav {
+        width: 100%; margin-left: 0; padding-top: 8px;
+        border-top: 1px solid var(--line); gap: 4px;
+      }
+      .forum-nav a {
+        flex: 1 1 0; text-align: center; font-size: 12px;
+        padding: 6px 6px; white-space: nowrap;
+      }
+      main { padding-top: 24px; }
+      .contrast, .tools { grid-template-columns: 1fr; }
+      .statement { padding: 16px 18px; font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="forum-skip" href="#mission-main">Skip to content</a>
+  <div class="wrap">
+    <header class="forum-header">
+      <a class="forum-wordmark" href="{{homeUrl}}" aria-label="{{wordmarkLabel}}">{{raw:wordmarkHtml}}</a>
+      <nav class="forum-nav" aria-label="Main navigation">{{raw:nav.mission}}</nav>
+    </header>
+
+    <main id="mission-main" tabindex="-1">
+      <section class="hero">
+        <h1>Built for <em>common ground,</em> not outrage.</h1>
+        <p class="lede">
+          {{wordmarkText}} is an independent, neighborhood-first alternative to corporate social media.
+          We build practical civic tools that help people in {{place.full}} show up for each other,
+          hear one another clearly, and find consensus on what matters locally.
+        </p>
+      </section>
+
+      <div class="statement">
+        <strong>Why this exists:</strong> Corporate social networks are engineered to maximize time on screen.
+        Their business model rewards whatever spikes emotion fastest — rage, envy, tribalism, and performative
+        arguments — while burying ordinary community life under ads and algorithms.
+        A {{place.kind}} deserves better public infrastructure than an engagement machine.
+      </div>
+
+      <section class="section" aria-labelledby="contrast-heading">
+        <h2 id="contrast-heading">A different incentive structure</h2>
+        <p>
+          Most online friction is not because neighbors hate each other. It happens because the rooms
+          we meet in online were designed by ad companies to keep us agitated and comparing ourselves
+          to everyone else. Change the room, and the conversation changes too.
+        </p>
+        <div class="contrast">
+          <div class="contrast-card">
+            <h3>Corporate social media</h3>
+            <ul>
+              <li>Feeds ranked to stoke anger, anxiety, and status jealousy</li>
+              <li>Comment threads where the loudest or angriest reply wins</li>
+              <li>Local events scattered across private groups and pay-to-reach pages</li>
+              <li>Personal data harvested to target ads and shape behavior</li>
+            </ul>
+          </div>
+          <div class="contrast-card ours">
+            <h3>Built for {{place.name}}</h3>
+            <ul>
+              <li>Designed to surface genuine agreement across different views</li>
+              <li>Calm, chronological tools with zero outrage feeds or infinite scroll</li>
+{{#if modules.calendar}}              <li>One open calendar gathering {{place.kind}}, school, library, and neighborhood life</li>
+{{/if}}              <li>No ads, no third-party trackers, and anonymous voting on discussions</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="tools-heading">
+        <h2 id="tools-heading">{{toolsHeading}}</h2>
+        <p>
+          Each part of {{wordmarkText}} exists to strengthen real-world community rather than replace it.
+        </p>
+        <div class="tools">
+{{#if modules.calendar}}          <a class="tool-card" href="{{paths.calendar}}">
+            <h3>Calendar</h3>
+            <p>
+              Real community starts by being in the same room — at the library, a {{place.kind}} board
+              meeting, a high school game, a concert, or a trail walk. Open to everyone, searchable
+              in plain English, and free of corporate gatekeepers.
+            </p>
+            <span>Browse what’s happening &rarr;</span>
+          </a>
+{{/if}}          <a class="tool-card" href="{{paths.discussions}}">
+            <h3>Discussions</h3>
+            <p>
+              Instead of endless argument threads, neighbors vote anonymously (agree, disagree, or
+              pass) on short statements — mapping where people across viewpoints actually agree and
+              where honest trade-offs remain.
+            </p>
+            <span>Join a discussion &rarr;</span>
+          </a>
+{{#if modules.petitions}}          <a class="tool-card" href="{{paths.petitions}}">
+            <h3>Petitions</h3>
+            <p>
+              When neighbors want to stand publicly behind a clear proposal, they can sign online
+              or print paper sheets to gather signatures at the market or after a meeting.
+            </p>
+            <span>Explore petitions &rarr;</span>
+          </a>
+{{/if}}        </div>
+      </section>
+
+      <section class="section" aria-labelledby="how-heading">
+        <h2 id="how-heading">How we build</h2>
+        <div class="principles">
+          <div class="principle">
+            <h3>Consensus over conflict</h3>
+            <p>
+              Every interaction is shaped to help neighbors understand where there is broad agreement
+              and what concerns still need care — never to turn neighbors into entertainment.
+            </p>
+          </div>
+          <div class="principle">
+            <h3>No ads, no trackers, no attention traps</h3>
+            <p>
+              Your browser makes zero requests to third-party ad or analytics networks here.
+              There are no vanity follower counts, no algorithmic boosts, and no reason to keep you
+              doomscrolling.
+            </p>
+          </div>
+          <div class="principle">
+            <h3>Privacy where it protects honesty</h3>
+            <p>
+              Discussion votes are anonymous so residents can share what they genuinely think without
+              social pressure. When you put your name on something, it is always explicit
+              and deliberate.
+            </p>
+          </div>
+          <div class="principle">
+            <h3>Made to send you back outside</h3>
+            <p>
+              A good local tool does its job quickly and gets out of the way — helping you find an
+              event, get directions, understand a local issue, and meet your neighbors in person.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div class="note-box">
+        <strong>Independent &amp; community-run.</strong> {{raw:disclaimer}}
+      </div>
+    </main>
+
+    <footer class="footer">
+      {{raw:footerHtmlSpans}}
+    </footer>
+  </div>
+</body>
+</html>

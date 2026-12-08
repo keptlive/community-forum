@@ -1,0 +1,66 @@
+[Unit]
+Description=Community Forum hub (Polis proxy, accounts, notifications, plug-ins)
+After=network.target docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /opt/community-forum/server/polis-server.js
+WorkingDirectory=/opt/community-forum/server
+Restart=on-failure
+RestartSec=5
+# Secrets (MAILGUN_API_KEY, ...) in a 0600 file rather than in this unit.
+EnvironmentFile=-/etc/community-forum.env
+
+# --- Required ---
+Environment=POLIS_PUBLIC_URL=https://forum.example.org
+# Where the Polis server container's API is published (loopback recommended)
+Environment=POLIS_API_URL=http://127.0.0.1:5000
+# Must equal Polis's POLIS_JWT_ISSUER (default: POLIS_PUBLIC_URL plus "/")
+# Environment=POLIS_JWT_ISS=https://forum.example.org/
+
+# --- Branding (the pages themselves come from bin/build-web.js) ---
+Environment="BRAND_NAME=Riverton Community Forum"
+# The email header: BRAND_LEAD then BRAND_EM in italics
+Environment=BRAND_LEAD=Riverton
+Environment="BRAND_EM=Community Forum"
+
+# --- Admin page (/admin): owners, comma-separated ---
+Environment=POLIS_ADMIN_EMAILS=clerk@example.org
+
+# --- Email (Mailgun; omit to send no email) ---
+# MAILGUN_API_KEY=... in /etc/community-forum.env
+Environment=MAILGUN_DOMAIN=mg.example.org
+# Environment="EMAIL_FROM=Riverton Community Forum <forum@mg.example.org>"
+# Bug reports from the page are kept for the admin page; also email them here:
+# Environment=POLIS_BUG_EMAIL=moderators@example.org
+
+# --- Push notifications (on by default; key pair made on first start) ---
+# Environment=POLIS_VAPID_FILE=/opt/community-forum/server/vapid.json
+# Environment=POLIS_VAPID_SUBJECT=https://forum.example.org
+
+# --- Plug-ins ---
+# Petitions: Community Petitions, from its folder (or "on" for the npm package)
+# Environment=FORUM_PETITIONS=/opt/community-petitions
+# Environment=POLIS_PETITIONS_DIR=/var/lib/community-forum/petitions
+# Calendar: Community Calendar's forum adapter
+# Environment=FORUM_CALENDAR=/opt/community-calendar/integrations/community-forum.cjs
+# Environment=FORUM_CALENDAR_DIR=/var/lib/community-forum/calendar
+# The site config bin/build-web.js reads (the petitions section is used here too)
+# Environment=FORUM_SITE_CONFIG=/etc/community-forum/site.json
+# WhatsApp bridge (off unless set; see docs/whatsapp-bridge.md)
+# Environment=POLIS_WHATSAPP=on
+
+# --- Operations ---
+# No background work (a staging copy that must send nothing)
+# Environment=FORUM_NO_TIMERS=1
+# Read-only: refuse every change with 503 (during a move)
+# Environment=FORUM_READONLY=1
+
+# --- Optional overrides (defaults shown) ---
+# Environment=PORT=9876
+# Environment=POLIS_JWT_KEY=/opt/community-forum/server/jwt-private.pem
+# Environment=STATE_FILE=/opt/community-forum/server/voting-state.json
+# Environment=POLIS_ADMIN_UID=2
+
+[Install]
+WantedBy=multi-user.target

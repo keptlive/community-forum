@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy — {{name}}</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link href="/fonts/fonts.css" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --green: #3b6b4a; --green-dark: #2d5439; --green-soft: rgba(76,132,96,0.12);
+      --ink: #1a1a2e; --muted: #666; --faint: #999;
+      --card: rgba(255,255,255,0.78);
+    }
+    body {
+      font-family: "Inter", system-ui, sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+      background: linear-gradient(135deg, #f8f6f0 0%, #e8e4da 50%, #d4e4d9 100%);
+      background-attachment: fixed;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+    .back { font-size: 0.85rem; color: var(--green); text-decoration: none; font-weight: 600; }
+    .back:hover { text-decoration: underline; text-underline-offset: 3px; }
+    h1 {
+      font-family: "DM Serif Display", serif;
+      font-weight: 400;
+      font-size: clamp(2rem, 5vw, 2.8rem);
+      margin: 1rem 0 0.4rem;
+    }
+    h1 em { font-style: italic; color: var(--green); }
+    .updated { font-size: 0.8rem; color: var(--faint); margin-bottom: 2rem; }
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.88);
+      border-radius: 16px;
+      padding: 1.4rem 1.5rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 1px 5px rgba(26,26,46,0.05);
+    }
+    .card h2 {
+      font-family: "DM Serif Display", serif;
+      font-weight: 400;
+      font-size: 1.25rem;
+      margin-bottom: 0.6rem;
+    }
+    .card p, .card li { font-size: 0.92rem; line-height: 1.65; color: #444; }
+    .card p + p { margin-top: 0.7rem; }
+    .card ul { padding-left: 1.2rem; margin-top: 0.5rem; }
+    .card li { margin-bottom: 0.4rem; }
+    .card strong { color: var(--ink); }
+    .promise {
+      border-left: 3px solid var(--green);
+      background: var(--green-soft);
+      border-radius: 0 10px 10px 0;
+      padding: 0.8rem 1rem;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      margin-top: 0.8rem;
+      color: var(--green-dark);
+    }
+    .footer {
+      margin-top: 2.5rem; padding-top: 1.4rem;
+      border-top: 1px solid rgba(0,0,0,0.06);
+      font-size: 0.78rem; color: var(--faint);
+    }
+    .footer a { color: #777; text-decoration: none; }
+    .footer a:hover { color: var(--green); }
+
+/* Shared site shell. */
+:root{--ink:#203e35;--green:#2e6049;--green-dark:#244b3b;--muted:#5b655f;--faint:#667169;--line:#d8ddd2;--card:#fffef9}
+body{background:#f5f4ed;color:var(--ink)}
+.wrap{max-width:1040px;padding:0 30px 40px}
+.forum-header{display:flex;align-items:center;gap:25px;padding:24px 0;border-bottom:1px solid #cdd4c8;margin-bottom:20px}
+.forum-wordmark{font:400 31px/1 "DM Serif Display",Georgia,serif;letter-spacing:-1px;color:#244738;text-decoration:none;white-space:nowrap}
+.forum-nav{display:flex;gap:25px;flex-wrap:wrap;margin-left:auto}
+.forum-nav a{font-size:13px;font-weight:600;padding:12px 0;border-bottom:2px solid transparent;text-decoration:none;color:#41574b}
+.forum-nav a[aria-current]{border-color:#244738;color:#244738}
+.forum-nav a:hover{border-color:#80927c}
+.forum-skip{position:fixed;top:-100px;left:16px;z-index:2000;background:#244b3b;color:white;padding:14px 20px}
+.forum-skip:focus{top:10px}
+:is(a,button,input,textarea,select,summary):focus-visible{outline:3px solid #98652f;outline-offset:4px}
+.topbar{justify-content:flex-end;margin-bottom:28px}
+.who{background:transparent;border:0;box-shadow:none;padding:0;font-size:12px}
+:is(#list-view,#one-view){max-width:860px;margin:0 auto}
+#list-view>h1{font-size:48px;letter-spacing:-1px;margin:30px 0 15px}
+#one-body>h1{font-size:clamp(30px,4vw,42px);line-height:1.18;letter-spacing:-.6px;margin:14px 0}
+h2{font-size:28px;line-height:1.2}
+.lede{color:#536257;font-size:15px;line-height:1.8}
+.card{border:1px solid #d8ddd1;background:#fffef9;border-radius:10px;box-shadow:none;backdrop-filter:none;padding:24px}
+a.card,a.card:hover{transform:none;transition:border-color .15s,background .15s;box-shadow:none}
+a.card:hover{border-color:#9caf91;background:#fafbf4}
+.card h3{font:400 26px/1.25 "DM Serif Display",Georgia,serif;overflow-wrap:anywhere}
+.btn{border-radius:7px;min-height:44px;box-shadow:none}
+.btn:hover,.btn:active{transform:none;box-shadow:none}
+#one-view>a{border:1px solid #c5cfbd!important;padding:10px 15px!important;background:#fffef9;font-size:13px;margin-bottom:10px}
+#one-view>a:hover{background:#e9eede}
+.statement{background:#fffef9;border-color:#d8ddd1}
+input,textarea{background:#fffefb;color:#203e35}
+.footnote{border-top:1px solid #cdd4c8;margin-top:40px;padding-top:24px}
+.overlay-card{max-height:calc(100dvh - 32px);overflow:auto}
+@media(max-width:720px){.wrap{padding:0 20px 30px}.forum-header{flex-wrap:wrap;gap:12px;padding:20px 0}.forum-wordmark{font-size:28px}.forum-nav{margin-left:0;gap:22px}.forum-nav a{font-size:12px}.topbar{margin-bottom:20px}.card{padding:20px}#list-view>h1{font-size:40px}.card h3{font-size:24px}input,textarea,select{font-size:16px!important}.btns{gap:9px;flex-wrap:wrap}.reader-head{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important;scroll-behavior:auto!important}}
+
+.policy-main{max-width:760px;margin:0 auto}.policy-main>h1{font:400 44px/1.15 "DM Serif Display",Georgia,serif;margin:24px 0 12px}.policy-main .back{display:inline-flex;min-height:44px;align-items:center;padding:10px 15px;border:1px solid #c5cfbd;border-radius:7px;background:#fffef9;color:#365b42;text-decoration:none}.policy-main p,.policy-main li{line-height:1.8;color:#41574b}.footer{max-width:760px;margin:35px auto 0}.footer a{color:#365b42}
+  </style>
+</head>
+<body><a class="forum-skip" href="#policy-main">Skip to content</a>
+<div class="wrap"><header class="forum-header"><a class="forum-wordmark" href="{{homeUrl}}" aria-label="{{wordmarkLabel}}">{{raw:wordmarkHtml}}</a><nav class="forum-nav" aria-label="Main navigation">{{raw:nav.none}}</nav></header><main class="policy-main" id="policy-main" tabindex="-1">
+    <a class="back" href="{{homeUrl}}">&larr; Back to {{wordmarkText}}</a>
+    <h1>Privacy <em>Policy</em></h1>
+    <div class="updated">Last updated {{policyUpdated}}</div>
+
+    <div class="card">
+      <h2>The short version</h2>
+      <p>This forum is built to need as little of your information as
+      possible. Voting is anonymous, there are no trackers, no ads, no
+      analytics, and this site makes <strong>zero requests to third-party
+      services from your browser</strong> — fonts and all assets are served
+      from this site itself.</p>
+      <p>One important exception, stated plainly: if you opt into updates,
+      delivering them goes through <strong>services we don't run</strong>:
+      your phone's or browser's own notification service (Google, Apple,
+      Mozilla or Microsoft), or our email provider. Details below.</p>
+      <div class="promise"><strong>Voting on this website is truly
+      private.</strong> It happens entirely between your browser and our
+      server — no third party is involved at any step, your identity is a
+      random ID that lives only on your device, and no one, including us, can
+      connect your votes to you.</div>
+    </div>
+
+    <div class="card">
+      <h2>Voting and statements</h2>
+      <p>You can read, vote, write statements, and create topics without any
+      account. Your browser generates a <strong>random anonymous ID</strong>,
+      stored only on your device, so the system can show you statements you
+      haven't voted on yet. It is not tied to your name, email, or anything
+      else about you.</p>
+      <p>Votes are recorded against that anonymous ID. Statements and topics
+      you write are <strong>public</strong> — don't include personal
+      information in them.</p>
+      <p>Individual votes are <strong>never shown publicly</strong> anywhere —
+      not on the site, not in notifications, not in emails. Only aggregate
+      tallies are visible.</p>
+      <div class="promise">Voting here on the web without an account is the
+      most private way to participate: your vote never touches Google, Apple,
+      Mailgun, or any other company — it goes straight to this site's own
+      server and nowhere else.</div>
+    </div>
+
+{{#if modules.petitions}}    <div class="card">
+      <h2>Petitions</h2>
+      <p>A petition is the one part of this site that is <strong>deliberately
+      public and attributed</strong>. That is what a petition is: a statement
+      with names attached. It works the opposite way from voting, so read this
+      before you sign.</p>
+      <p><strong>Published on the petition page:</strong> your name, and your
+      comment if you write one. You can uncheck &ldquo;show my name&rdquo; when
+      you sign — you are still counted, and the page lists you only as one of
+      the people who asked not to be named.</p>
+      <p><strong>Never published:</strong> your street address and your email
+      address. The address is collected so the organizer can show the recipient
+      that the signers actually live here. The email is optional: it gets you a
+      receipt of exactly what you signed, so you would notice if someone used
+      your address. Signing doesn&rsquo;t sign you up for any emails, unless
+      you tick the box below.</p>
+      <p><strong>&ldquo;Email me when the organizer starts another
+      petition.&rdquo;</strong> Off unless you tick it. If you do, you confirm
+      from your receipt (unless it is the confirmed email of your forum
+      account), and from then on this site emails you when that organizer
+      starts a new petition: once per petition at most, and no more than once
+      a week. Each email has links to stop that organizer's emails, or all
+      petition emails, and stopping takes effect at once. The emails are sent
+      by this site; ticking the box gives the organizer nothing they did not
+      already have from your signature.</p>
+      <p><strong>Your signature drawing.</strong> When you sign on a phone or a
+      touchscreen, the mark you draw is saved as an image. It is <strong>never
+      shown on the petition page</strong>, never handed to collectors, and never
+      published in any form — only the organizer can open it, and only as part of
+      the record they print to deliver. If you would rather not draw, the
+      &ldquo;type it instead&rdquo; option records a typed name and marks it as
+      typed. Signature images are deleted along with the rest of your signature
+      if you ask to be removed.</p>
+      <p><strong>Signing in person on someone else's device.</strong> If a
+      neighbor collecting signatures hands you their phone, your name, address
+      and signature are recorded against that collector's name — they are
+      vouching that they watched you sign. Because you drew the signature
+      yourself, it counts straight away and no email is required; if you give
+      one it is used to send you a receipt, and for nothing else unless you tick
+      the box above. Your details are not visible to the collector afterwards.</p>
+      <p><strong>The organizer gets a copy.</strong> The person who started the
+      petition can download the signature list — names, addresses, emails and
+      comments — because that is the document they deliver. They are a neighbor,
+      not this site, and once they have downloaded it we cannot recall it. If you
+      are not comfortable with a named organizer holding your address, don't sign.</p>
+      <p><strong>Photographs of paper sheets are private by default.</strong> A
+      filled sheet is a page of neighbors' handwriting, addresses and signatures.
+      Only the organizer and the collector who handed it in can open the image.
+      An organizer may publish a sheet only after blacking out the names and
+      addresses in their browser; what goes public is that flattened, redacted
+      copy, and the original is never served to anyone else.</p>
+      <p>Petition records are kept in their own store, separate from the
+      anonymous voting data, and are not used for anything but the petition.</p>
+    </div>
+
+{{/if}}    <div class="card">
+      <h2>Third-party delivery services</h2>
+      <p>If you sign up for updates, the messages we send you travel through
+      services we don't control, and <strong>those services will store your
+      data</strong>:</p>
+      <ul>
+        <li><strong>Notifications on your phone or computer.</strong> If you
+        turn them on, your browser gives us an address at its own notification
+        service — Google (Chrome and Android), Apple (iPhone, iPad and
+        Safari), Mozilla (Firefox) or Microsoft (Edge) — and we send each
+        notification there. The message itself is <strong>encrypted so that
+        only your device can read it</strong>; the notification service sees
+        that this site sent something to your device and when, but not what
+        it says. No name, email or phone number is involved.</li>
+        <li><strong>Email (Mailgun, a Sinch company).</strong> If you choose
+        email updates, your email address and the content of each message
+        (topic titles, statement texts, voting links) are processed and stored
+        by Mailgun to deliver it, including their delivery logs, under
+        <a href="https://www.mailgun.com/legal/privacy-policy/">Mailgun's
+        privacy policy</a>.</li>
+      </ul>
+      <div class="promise">We send these services only what delivery requires:
+      the address to deliver to and the message itself. We never send them
+      your votes as data — voting links in emails are processed on our own
+      server.</div>
+{{#if whatsappHistory}}      <p>We no longer send updates over WhatsApp. If you gave us a WhatsApp
+      number before, it stays on your account only until you remove it or
+      ask us to delete it, and nothing is sent to it. WhatsApp (Meta
+      Platforms, Inc.) keeps its own copies of past messages under
+      <a href="https://www.whatsapp.com/legal/privacy-policy">its privacy
+      policy</a>.</p>
+{{/if}}    </div>
+
+    <div class="card">
+      <h2>If you create an account</h2>
+      <p>Accounts exist for one purpose: updates and voting continuity. We
+      store the display name you choose (if any), your email (if you give
+      one), the notification address of each device you turn notifications
+      on for, which topics you follow, and a voting identity for your
+      account.</p>
+      <p>Because of that voting identity, <strong>an account links your votes
+      to your account on our server</strong> — that's what lets you vote from
+      your phone, your computer, or an email link without being asked the
+      same question twice. This link is never public, never shared, and
+      never sent to the delivery services above. If you'd rather nobody can
+      connect your votes to you at all — including us — simply vote without
+      an account: anonymous voting is always available.</p>
+      <p>Turning on notifications needs no confirmation: your browser makes
+      the subscription itself, and only that device can receive them. An
+      email address has to be confirmed (we send you a link); unconfirmed
+      addresses are never messaged and are deleted automatically within an
+      hour.</p>
+    </div>
+
+    <div class="card">
+      <h2>IP addresses</h2>
+      <p>To prevent spam, topic creation is rate-limited. For this we reduce
+      your IP address to a <strong>salted, truncated cryptographic hash</strong>
+      the moment a request arrives — the raw address is never written to
+      disk, and the hash cannot be reversed into an address.</p>
+      <div class="promise">We keep no web access logs on this site, and the
+      voting engine behind it never receives your IP address at all.</div>
+    </div>
+
+    <div class="card">
+      <h2>Cookies and local storage</h2>
+      <p>We set <strong>no tracking cookies</strong>. When you confirm an
+      account we set a single functional cookie that keeps you signed in on
+      that browser; it contains only your account reference, is inaccessible
+      to scripts, and is never used to track you across sites. Your browser's
+      local storage holds your anonymous voting ID, your account details (if
+      any), and keys for topics you created — all on your device, readable
+      only by this site, and gone if you clear your browser data. If you turn
+      on notifications, your browser also keeps a small script from this site
+      whose only job is to show them.</p>
+    </div>
+
+    <div class="card">
+      <h2>What we never do</h2>
+      <ul>
+        <li>No analytics, trackers, ad networks, or social-media pixels</li>
+        <li>No third-party fonts, scripts, or CDNs — nothing loads from
+        anyone else's servers in your browser</li>
+        <li>No selling, sharing, or repurposing of contact details</li>
+        <li>No publishing of individual votes, ever — and anonymous votes
+        can't be linked to you even by us</li>{{#if modules.petitions}}
+        <li>No publishing of a petition signer's address or email, and no
+        publishing of an unredacted photograph of a signed paper sheet</li>{{/if}}
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>Stopping updates and deleting your data</h2>
+      <p>On a device with notifications, open <em>Get updates</em> and tap
+      <em>Turn off</em> (signing out does the same), or block notifications
+      for this site in your browser's settings. For email, use the one-click
+      link in any message{{#if modules.petitions}}; petition emails have their own at the bottom{{/if}}.
+      Updates stop immediately, and switching them back
+      on only happens here on the website, so nobody can silently switch you
+      back on. To have your contact details and account deleted entirely{{#if modules.petitions}}, or
+      to have your name taken off a petition you signed{{/if}}, ask the moderators.
+      Note that Mailgun{{#if whatsappHistory}} (and WhatsApp, for anyone who used it before){{/if}} keep
+      their own copies of past messages under their own policies; deleting
+      your account here does not delete data they hold.</p>
+    </div>
+
+    <div class="card">
+      <h2>Questions</h2>
+      <p>This forum is run by local volunteers. Questions or deletion
+      requests: use <em>Report a bug</em> at the bottom of the forum, or open
+      a topic about it right here.</p>
+    </div>
+
+</main><div class="footer">
+      <a href="{{homeUrl}}">Home</a> &middot; <a href="/tos">Terms of Service</a>{{raw:sourceHtml}}
+    </div>
+  </div>
+</body>
+</html>

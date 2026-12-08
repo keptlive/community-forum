@@ -1,0 +1,16 @@
+# Runtime secrets and state — never commit
+jwt-private.pem
+*.pem
+# The state file, and its temporary and set-aside copies (all hold everything)
+voting-state.json*
+server/voting-state.json*
+vapid.json
+ip-salt
+link-secret
+.env
+*.env
+node_modules/
+server/petitions/
+server/calendar-data/
+# A site's own config (the example stays)
+config/site.json

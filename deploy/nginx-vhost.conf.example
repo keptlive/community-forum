@@ -1,0 +1,258 @@
+# Community Forum nginx vhost (example).
+#
+# /var/www/forum is the folder bin/build-web.js wrote. The hub listens on
+# 127.0.0.1:9876, the Polis server on 127.0.0.1:5000 and the Polis
+# participation client on 127.0.0.1:4321 (deploy/docker-compose.override.yml).
+# Put deploy/ratelimit.conf in /etc/nginx/conf.d/ for the limit_req zones.
+#
+# Optional parts are marked PETITIONS (FORUM_PETITIONS on the hub) and
+# CALENDAR (FORUM_CALENDAR). Leave them out when the plug-in is off.
+
+server {
+    listen 80;
+    access_log off;
+    server_name forum.example.org;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name forum.example.org;
+    client_max_body_size 50M;
+    access_log off;
+
+    ssl_certificate /etc/letsencrypt/live/forum.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/forum.example.org/privkey.pem;
+
+    # While you test: keep the site out of search results. robots.txt stops
+    # the crawl; the header stops a URL shared elsewhere from being indexed.
+    # add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet" always;
+    # location = /robots.txt { default_type text/plain; return 200 "User-agent: *\nDisallow: /\n"; }
+
+    # Optional: a notice at the foot of every page (an experimental site, a
+    # disclaimer). One filter covers the static pages and the proxied ones.
+    # sub_filter_once on;
+    # sub_filter_types text/html;
+    # sub_filter '</body>' '<div role="note" style="background:#e9e6de;border-top:1px solid #d9d5cb;color:#6f6e66;font:400 0.76rem/1.6 system-ui,sans-serif;padding:0.85rem 1.2rem;text-align:center">A test site: content may be reset at any time.</div></body>';
+
+    location /fonts/ {
+        root /var/www/forum;
+        expires 30d;
+    }
+
+    # Notifications: the service worker (checked for updates on every visit),
+    # the Home Screen app's manifest, and their icons.
+    location = /sw.js {
+        root /var/www/forum;
+        types { } default_type application/javascript;
+        add_header Cache-Control "no-cache";
+    }
+
+    location = /manifest.webmanifest {
+        root /var/www/forum;
+        types { } default_type application/manifest+json;
+        add_header Cache-Control "no-cache";
+    }
+
+    location ~ ^/(icon-192|icon-512|apple-touch-icon|badge-96)\.png$ {
+        root /var/www/forum;
+        expires 7d;
+    }
+
+    # Added to Polis's own topic page (/alpha/<id>) below.
+    location = /forum-alpha.js {
+        root /var/www/forum;
+        types { } default_type application/javascript;
+        add_header Cache-Control "no-cache";
+    }
+
+    # The forum's admin page; it signs in and reads everything through /public/admin/*.
+    location = /admin {
+        root /var/www/forum;
+        try_files /admin.html =404;
+        add_header Cache-Control "no-cache";
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+
+    location = /privacy { root /var/www/forum; try_files /privacy.html =404; }
+    location = /tos { root /var/www/forum; try_files /tos.html =404; }
+    location = /mission { root /var/www/forum; try_files /mission.html =404; }
+
+    # The discussions: the landing page at the root ("paths.discussions" in
+    # the site config). To put it elsewhere, e.g. /discussions, serve
+    # landing.html there and set paths.discussions to match.
+    location = / {
+        root /var/www/forum;
+        try_files /landing.html =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    # New statements go through the hub first: Polis stores a topic's "allow
+    # statements" setting but doesn't enforce it. Reading statements and
+    # moderating them (PUT) still go straight to Polis. A regex, because
+    # Polis (Express) also answers /api/v3/Comments and /api/v3/comments/.
+    location ~* ^/api/v3/+comments/*$ {
+        if ($request_method = POST) { rewrite ^ /_gate/comments last; }
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+        proxy_buffering off;
+    }
+    location = /_gate/comments {
+        internal;
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    # Conversation ids (they start with a digit) go to Polis's topic page.
+    # Anything under a topic id would reach Polis's old participant page,
+    # around the forum's switches.
+    location ~ ^/([0-9][0-9A-Za-z]+)$ { return 301 /alpha/$1; }
+    location ~ ^/([0-9][0-9A-Za-z]+)/ { return 301 /alpha/$1; }
+
+    # Root-level readable topic URLs (and /petitions): the hub serves known
+    # slugs via X-Accel-Redirect (/_topic) and passes unknown single-segment
+    # names through to Polis (/_polis/), so /home, /signin and the rest of the
+    # Polis admin console keep working.
+    location ~ "^/[a-z0-9-]+$" {
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+    }
+
+    location = /conversations { deny all; }
+
+    location = /_topic {
+        internal;
+        alias /var/www/forum/landing.html;
+        default_type text/html;
+        add_header Cache-Control "no-cache";
+    }
+
+    location /_polis/ {
+        internal;
+        rewrite ^/_polis/(.*)$ /$1 break;
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+        proxy_buffering off;
+    }
+
+    location /_astro/ {
+        proxy_pass http://127.0.0.1:4321;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+        proxy_buffering off;
+    }
+
+    location /alpha/ {
+        rewrite ^/alpha/(.*)$ /$1 break;
+        proxy_pass http://127.0.0.1:4321;
+        proxy_set_header Host $host;
+        proxy_set_header Accept-Encoding "";   # sub_filter needs plain HTML
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+        proxy_buffering off;
+        # Polis's own page follows the forum's "Show results to residents"
+        # switch: its results start hidden, and /forum-alpha.js shows them
+        # unless they are hidden for this topic.
+        sub_filter_once on;
+        sub_filter '</head>' '<style id="forum-results-gate">#rs-toggle,#rs-list,astro-island[component-url*="/VisualizationContainer."]{display:none!important}.vr-widget:has(#rs-toggle){display:none!important}</style></head>';
+        sub_filter '</body>' '<script src="/forum-alpha.js" defer></script></body>';
+    }
+
+    # Human-readable topic URLs: the hub resolves the slug and answers with
+    # X-Accel-Redirect to /_conv/<id>, so the browser keeps the slug URL.
+    location /t/ {
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+    }
+
+    location /_conv/ {
+        internal;
+        rewrite ^/_conv/(.*)$ /$1 break;
+        proxy_pass http://127.0.0.1:4321;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+        proxy_buffering off;
+        add_header Cache-Control "no-cache";
+    }
+
+    # --- PETITIONS (FORUM_PETITIONS) ---------------------------------------
+    # /petitions itself matches the single-segment location above. Petition
+    # pages and the page file the hub points at:
+    location /p/ {
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+    location = /_petitions {
+        internal;
+        alias /var/www/forum/petitions.html;
+        default_type text/html;
+        add_header Cache-Control "no-cache";
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    # Uploaded sheets are photos, and a redacted copy is a PNG of up to 8 MB
+    # sent as base64: a larger body limit than the server's default.
+    location ~ ^/public/petition-sheet-(upload|publish)$ {
+        client_max_body_size 13m;
+        limit_req zone=polis_public burst=15 nodelay;
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+    }
+    # The organizer's signed record shows every drawn signature at once, one
+    # image each: a zone of their own, so a long list can't use up this
+    # visitor's allowance for the rest of /public/ (sign-in included).
+    location = /public/petition-signature {
+        limit_req zone=polis_sigs burst=300 nodelay;
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+    }
+    # --- end PETITIONS -------------------------------------------------------
+
+    # --- CALENDAR (FORUM_CALENDAR) ------------------------------------------
+    # The calendar page and its files come from Community Calendar; its API is
+    # under /public/calendar/ and reaches the hub through /public/ below. See
+    # community-calendar/docs/host-integration.md for the page locations.
+    # --- end CALENDAR --------------------------------------------------------
+
+    # The public hub API: the ONLY part of the hub (127.0.0.1:9876) exposed
+    # to the internet. The /wa/* and loopback admin routes on that port stay
+    # private: the hub refuses them when X-External-Request is set.
+    location /public/ {
+        limit_req zone=polis_public burst=15 nodelay;
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+    }
+
+    # Everything else (Polis API, Polis admin console, reports) to the Polis server.
+    location / {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+        proxy_buffering off;
+    }
+}

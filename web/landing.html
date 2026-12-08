@@ -1,0 +1,3099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{name}}</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="{{shortName}}">
+  <link href="/fonts/fonts.css" rel="stylesheet">
+  <script>
+    /* Decide the page's mode BEFORE first paint so the correct layout renders
+       immediately — no flash of the home page on topic/activity URLs. Sets a
+       class on <html> that CSS reads; the main script reuses these globals. */
+    (function () {
+      var p = location.pathname.replace(/^\/(t\/)?/, '').replace(/\/$/, '');
+      window.__TOPIC_SLUG = (p && p !== '{{js:discussionsSlug}}' && /^[a-z0-9-]+$/.test(p)) ? p : '';
+      var view = new URLSearchParams(location.search).get('view');
+      window.__ACTIVITY_VIEW = (['votes', 'statements', 'topics'].indexOf(view) !== -1) ? view : '';
+      var c = document.documentElement.classList;
+      c.add('home-base');
+      if (!window.__TOPIC_SLUG && !window.__ACTIVITY_VIEW) c.add('home-active');
+      if (window.__TOPIC_SLUG) c.add('boot-topic');
+      else if (window.__ACTIVITY_VIEW) c.add('boot-activity');
+    })();
+  </script>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --green: #3b6b4a;
+      --green-dark: #2d5439;
+      --green-soft: rgba(76, 132, 96, 0.12);
+      --ink: #1a1a2e;
+      --muted: #666;
+      --faint: #999;
+      --line: #d6d3ca;
+      --card: rgba(255, 255, 255, 0.78);
+      --danger: #a05050;
+    }
+
+    body {
+      font-family: "Inter", system-ui, sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+      background: linear-gradient(135deg, #f8f6f0 0%, #e8e4da 50%, #d4e4d9 100%);
+      background-attachment: fixed;
+    }
+
+    .wrap { max-width: 780px; margin: 0 auto; padding: 1.4rem 1.25rem 4rem; }
+
+    /* --- Header --- */
+    .utility-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+      margin: 0 0 1.6rem;
+    }
+    .my-stats {
+      display: flex; gap: 1.2rem; align-items: center;
+      padding: 0.45rem 1.15rem; border-radius: 16px;
+      background: var(--card); border: 1px solid rgba(255,255,255,0.9);
+      box-shadow: 0 1px 4px rgba(26,26,46,0.06);
+      opacity: 0; transform: translateY(-4px);
+      transition: opacity 0.3s var(--ease-swift), transform 0.35s var(--ease-spring);
+    }
+    .my-stats.show { opacity: 1; transform: none; }
+    .ms {
+      display: flex; flex-direction: column; align-items: center; min-width: 3.2rem;
+      background: none; border: none; font-family: inherit; cursor: pointer;
+      padding: 0.15rem 0.35rem; border-radius: 9px;
+      transition: background-color 0.15s ease, transform 0.15s var(--ease-spring);
+    }
+    .ms:hover { background: var(--green-soft); transform: translateY(-1px); }
+    .ms:hover .ms-l { color: var(--green); }
+    .ms-n { font-weight: 700; font-size: 1.2rem; color: var(--green-dark); font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .ms-l { font-size: 0.64rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--faint); transition: color 0.15s ease; margin-top: 0.05rem; }
+
+    /* Activity view (opened from the stat tiles) */
+    .activity-tabs { display: flex; gap: 0.4rem; margin: 0.5rem 0 1.2rem; flex-wrap: wrap; }
+    .activity-tabs button {
+      font: inherit; font-size: 0.85rem; font-weight: 600; padding: 0.45rem 0.95rem;
+      border-radius: 100px; border: 1.5px solid var(--line); background: rgba(255,255,255,0.7);
+      color: var(--muted); cursor: pointer; transition: all 0.15s ease;
+    }
+    .activity-tabs button:hover { border-color: var(--green); color: var(--green); }
+    .activity-tabs button.active { background: var(--green); border-color: var(--green); color: #fff; }
+    /* Each topic's activity sits in its own card box */
+    .act-group {
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.9);
+      border-radius: 16px;
+      padding: 1.1rem 1.3rem 1.2rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 1px 5px rgba(26,26,46,0.05);
+      transition: box-shadow 0.2s ease;
+      animation: rise-in 0.4s var(--ease-spring) both;
+    }
+    .act-group:nth-child(2) { animation-delay: 0.05s; }
+    .act-group:nth-child(3) { animation-delay: 0.1s; }
+    .act-group:nth-child(4) { animation-delay: 0.15s; }
+    .act-group:nth-child(n+5) { animation-delay: 0.2s; }
+    .act-group:hover { box-shadow: 0 6px 22px rgba(26,26,46,0.08); }
+    .act-group h3 {
+      font-family: "Inter", sans-serif; font-size: 1rem; font-weight: 700;
+      margin: 0 0 0.9rem; padding-bottom: 0.7rem;
+      border-bottom: 1px solid rgba(0,0,0,0.06); display: flex;
+      align-items: baseline; justify-content: space-between; gap: 0.6rem;
+    }
+    .act-group h3 a { color: inherit; text-decoration: none; }
+    .act-group h3 a:hover { color: var(--green); }
+    .act-group h3 .count { font-size: 0.72rem; font-weight: 600; color: var(--green); background: var(--green-soft); padding: 0.2rem 0.6rem; border-radius: 100px; white-space: nowrap; }
+    .act-sub { font-size: 0.78rem; color: var(--faint); margin-bottom: 0.7rem; }
+    .act-empty { color: var(--muted); font-size: 0.95rem; padding: 3rem 1rem; text-align: center; }
+
+    /* Statement rows inside a card */
+    .act-stmt { padding: 0.7rem 0; border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .act-stmt:first-child { padding-top: 0; }
+    .act-stmt:last-child { border-bottom: none; padding-bottom: 0; }
+    .act-stmt-txt { font-size: 0.92rem; line-height: 1.5; color: #2f2f2f; margin-bottom: 0.5rem; }
+    .act-stmt-stats { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .act-stmt-pct { font-size: 0.82rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .act-stmt-pct b { font-size: 1rem; color: var(--green-dark); }
+    .act-stmt-bar { flex: 0 0 100px; height: 8px; border-radius: 4px; background: rgba(0,0,0,0.06); overflow: hidden; }
+    .act-stmt-bar i { display: block; height: 100%; border-radius: 4px; }
+    .act-stmt-meta { font-size: 0.76rem; color: var(--faint); }
+
+    /* My-topics: each created topic as its own card with a manage row */
+    .act-topic-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    }
+    .act-topic-row .name { font-size: 1rem; font-weight: 700; }
+    .act-topic-row .name a { color: inherit; text-decoration: none; }
+    .act-topic-row .name a:hover { color: var(--green); }
+    .act-topic-row .meta { font-size: 0.78rem; color: var(--faint); margin-top: 0.25rem; }
+    .act-remove { flex-shrink: 0; font-size: 0.82rem; font-weight: 600; color: #a05050; background: rgba(255,255,255,0.6); border: 1.5px solid rgba(160,80,80,0.35); border-radius: 9px; padding: 0.45rem 0.85rem; cursor: pointer; transition: all 0.15s ease; }
+    .act-remove:hover { background: rgba(160,80,80,0.1); border-color: rgba(160,80,80,0.6); transform: translateY(-1px); }
+    .act-locked { flex-shrink: 0; font-size: 0.72rem; color: var(--faint); text-align: right; max-width: 11rem; line-height: 1.4; }
+
+    /* Votes review rows inside a card */
+    #activity-body .rv-row { padding: 0.55rem 0; border-bottom: 1px solid rgba(0,0,0,0.05); }
+    #activity-body .rv-row:first-child { padding-top: 0; }
+    #activity-body .rv-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.6rem;
+    }
+    .brand { display: flex; flex-direction: column; gap: 0.15rem; }
+    .brand h1 {
+      font-family: "DM Serif Display", serif;
+      font-weight: 400;
+      font-size: clamp(1.7rem, 4.5vw, 2.3rem);
+      line-height: 1.1;
+    }
+    .brand h1 em { font-style: italic; color: var(--green); }
+    .brand .tag { font-size: 0.82rem; color: var(--muted); }
+
+    .me {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.9);
+      border-radius: 100px;
+      padding: 0.4rem 0.6rem 0.4rem 1.05rem;
+      font-size: 0.86rem;
+      box-shadow: 0 1px 4px rgba(26,26,46,0.06);
+      cursor: pointer;
+    }
+    .me:hover { border-color: var(--green); }
+    .me .dot {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: var(--green);
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 0.75rem;
+      flex-shrink: 0;
+    }
+
+    h2 {
+      font-family: "DM Serif Display", serif;
+      font-weight: 400;
+      font-size: 1.5rem;
+      margin: 2.4rem 0 0.9rem;
+    }
+    h2 small { font-family: "Inter", sans-serif; font-size: 0.78rem; color: var(--faint); font-weight: 400; margin-left: 0.5rem; }
+    /* First section sits close to the tagline (later h2s keep the big gap) */
+    #topics-heading { margin-top: 1rem; }
+    #sort-toggle {
+      font: inherit; color: inherit; background: none; border: none; padding: 0;
+      cursor: pointer; transition: color 0.15s ease;
+    }
+    #sort-toggle:hover { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+    #back-home { margin-top: 0.6rem; }
+
+    /* --- Cards --- */
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.88);
+      border-radius: 16px;
+      padding: 1.3rem 1.45rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 1px 5px rgba(26, 26, 46, 0.05);
+      transition: box-shadow 0.2s ease;
+    }
+
+    .topic-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.9rem; }
+    .topic-title { font-weight: 600; font-size: 1.06rem; line-height: 1.45; }
+    .topic-title a { color: inherit; text-decoration: none; }
+    .topic-title a:hover { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+    .topic-open {
+      flex-shrink: 0; width: 34px; height: 34px; display: inline-flex; align-items: center;
+      justify-content: center; border-radius: 50%; color: var(--muted); text-decoration: none;
+      background: rgba(255,255,255,0.75); border: 1.5px solid var(--line);
+      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+        transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+    }
+    .topic-open svg { transition: transform 0.2s var(--ease-spring); }
+    .topic-open:hover {
+      background: var(--green); border-color: var(--green); color: #fff;
+      transform: translate(1px, -1px); box-shadow: 0 4px 12px rgba(59,107,74,0.3);
+    }
+    .topic-open:hover svg { transform: translate(1px, -1px); }
+    .topic-desc { font-size: 0.89rem; color: var(--muted); line-height: 1.55; margin-top: 0.45rem; }
+    .topic-stats { margin-top: 0.7rem; display: flex; gap: 1.1rem; font-size: 0.76rem; color: var(--faint); flex-wrap: wrap; }
+    .topic-stats b { color: var(--muted); font-weight: 600; }
+    .topic-actions { margin-top: 0.95rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+    @media (max-width: 480px) {
+      .topic-actions { gap: 0.45rem; }
+      .topic-actions .btn { padding: 0.5rem 0.8rem; font-size: 0.82rem; }
+    }
+
+    .pill {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--green);
+      background: var(--green-soft);
+      border-radius: 100px;
+      padding: 0.18rem 0.6rem;
+      white-space: nowrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.55rem 1.2rem;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      font-family: inherit;
+      text-decoration: none;
+      transition: all 0.16s ease;
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+    .btn-primary { background: var(--green); color: #fff; box-shadow: 0 2px 8px rgba(59, 107, 74, 0.28); }
+    .btn-primary:hover { background: var(--green-dark); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
+    .btn-outline { border: 1.5px solid var(--line); color: var(--ink); background: rgba(255,255,255,0.7); }
+    .btn-outline:hover { border-color: var(--green); color: var(--green); }
+    .btn-outline.following { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+    .btn-quiet { color: var(--danger); font-size: 0.78rem; font-weight: 500; padding: 0.35rem 0.3rem; text-decoration: underline; text-underline-offset: 3px; }
+    .btn-quiet:hover { color: #7c3535; }
+    .btn-link { color: var(--green); font-size: 0.83rem; font-weight: 600; padding: 0.35rem 0.3rem; }
+    .btn-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+    /* --- Inline voting panel --- */
+    .vote-panel {
+      margin-top: 1rem;
+      border-top: 1px dashed rgba(0,0,0,0.1);
+      padding-top: 1.1rem;
+      animation: slideIn 0.25s ease;
+    }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+    .vp-progress { font-size: 0.73rem; color: var(--faint); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 0.6rem; }
+    .vp-bar { height: 4px; background: rgba(0,0,0,0.07); border-radius: 4px; overflow: hidden; margin-bottom: 1rem; }
+    .vp-bar i { display: block; height: 100%; background: var(--green); border-radius: 4px; transition: width 0.3s ease; }
+
+    .vp-statement {
+      font-size: 1.05rem;
+      line-height: 1.6;
+      font-weight: 500;
+      padding: 0.2rem 0 1.1rem;
+      min-height: 3.2rem;
+    }
+
+    .vp-buttons { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+    .vp-buttons .btn { flex: 1; min-width: 105px; padding: 0.7rem 0.5rem; }
+    .btn-agree { background: var(--green); color: #fff; }
+    .btn-agree:hover { background: var(--green-dark); }
+    .btn-disagree { background: #8a4f4f; color: #fff; }
+    .btn-disagree:hover { background: #703c3c; }
+    .btn-pass { border: 1.5px solid var(--line); background: rgba(255,255,255,0.75); color: var(--muted); }
+    .btn-pass:hover { border-color: #aaa; }
+
+    .vp-review { margin-top: 1rem; }
+    .rv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; padding: 0.55rem 0; border-bottom: 1px dashed rgba(0,0,0,0.06); }
+    .rv-row:last-child { border-bottom: none; }
+    .rv-txt { font-size: 0.85rem; line-height: 1.5; color: #444; flex: 1; }
+    .rv-btns { display: flex; gap: 0.3rem; flex-shrink: 0; }
+    .rv-btn { border: 1.5px solid var(--line); background: rgba(255,255,255,0.75); border-radius: 8px; padding: 0.3rem 0.55rem; font-size: 0.78rem; cursor: pointer; font-family: inherit; transition: all 0.12s ease; }
+    .rv-btn:hover { border-color: #aaa; }
+    .rv-btn.active--1 { background: var(--green); border-color: var(--green); color: #fff; }
+    .rv-btn.active-1 { background: #8a4f4f; border-color: #8a4f4f; color: #fff; }
+    .rv-btn.active-0 { background: #888; border-color: #888; color: #fff; }
+
+    /* Share bar (topic pages) */
+    .share-bar {
+      margin: 0 0 1.6rem; padding: 1rem 1.3rem;
+      background: var(--card); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.88); border-radius: 16px;
+      box-shadow: 0 1px 5px rgba(26,26,46,0.05);
+    }
+    .share-hint { display: block; font-size: 0.86rem; font-weight: 600; color: var(--ink); margin-bottom: 0.75rem; }
+    .share-hint small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--faint); margin-top: 0.1rem; }
+    .share-btns { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+    .share-btn {
+      width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center;
+      justify-content: center; color: var(--muted); background: rgba(255,255,255,0.8);
+      border: 1.5px solid var(--line); cursor: pointer; text-decoration: none;
+      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+        transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+    }
+    .share-btn:hover, .share-btn:active {
+      background: var(--green); border-color: var(--green); color: #fff;
+      transform: translateY(-2px); box-shadow: 0 4px 12px rgba(59,107,74,0.3);
+    }
+    @media (max-width: 480px) {
+      .share-bar { padding: 0.9rem 1rem; }
+      .share-btns { gap: 0.55rem; justify-content: space-between; }
+      .share-btn { width: 44px; height: 44px; flex: 0 1 auto; }
+      .share-btn svg { transform: scale(1.15); }
+    }
+    .bug-report { margin-top: 1.4rem; text-align: left; }
+    .bug-report summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 0.82rem; }
+    .bug-report summary:hover { color: var(--green); }
+    .bug-report textarea, .bug-report input[type="text"] {
+      width: 100%; margin-top: 0.6rem; padding: 0.6rem 0.75rem; border-radius: 10px;
+      border: 1.5px solid var(--line); background: rgba(255,255,255,0.8);
+      font-family: inherit; font-size: 0.88rem; color: var(--ink);
+    }
+    .bug-report textarea { min-height: 4.2rem; resize: vertical; }
+    .bug-report textarea:focus, .bug-report input:focus { outline: none; border-color: var(--green); }
+    .bug-report .btn { margin-top: 0.6rem; }
+    .bug-mail { margin-top: 0.7rem; font-size: 0.78rem; color: var(--faint); }
+    .bug-mail a { color: var(--green); text-decoration: none; }
+    .bug-mail a:hover { text-decoration: underline; }
+
+    /* Floating on-screen notification (top center, transient) */
+    #screen-note {
+      position: fixed; top: 1.1rem; left: 50%; transform: translate(-50%, -12px);
+      z-index: 60; max-width: min(92vw, 26rem);
+      background: rgba(255,255,255,0.96); backdrop-filter: blur(8px);
+      border: 1px solid rgba(0,0,0,0.06); border-radius: 14px;
+      padding: 0.85rem 1.15rem; font-size: 0.92rem; line-height: 1.5; color: var(--ink);
+      box-shadow: 0 8px 30px rgba(26,26,46,0.16);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #screen-note.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
+    #screen-note.success { border-color: rgba(76,132,96,0.35); background: rgba(240,248,242,0.97); color: var(--green-dark); }
+    @media (max-width: 480px) { #screen-note { width: calc(100vw - 1.5rem); top: 0.75rem; } }
+    .seg-check {
+      display: inline-block; margin-left: 0.35rem; font-weight: 700;
+      color: var(--green); opacity: 0; transform: scale(0.5);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .segmented label.has-val .seg-check { opacity: 1; transform: scale(1); }
+    .vp-write { margin-top: 1rem; }
+    .vp-write textarea { min-height: 3.6rem; }
+
+    /* ---------- Results visualization ----------
+       Palette validated (dataviz six checks, light surface):
+       diverging agree/disagree = aqua/orange; groups = blue/violet/magenta/yellow. */
+    :root {
+      --rz-agree: #1baf7a; --rz-disagree: #eb6834; --rz-pass: #d9d6cd;
+      --rz-g1: #2a78d6; --rz-g2: #4a3aa7; --rz-g3: #e87ba4; --rz-g4: #eda100;
+      --rz-track: rgba(0,0,0,0.06); --rz-axis: rgba(0,0,0,0.14);
+    }
+    .results-panel { display: none; margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid rgba(0,0,0,0.07); }
+    .rz-tiles { display: flex; gap: 1.6rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
+    .rz-tile-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); }
+    .rz-tile-value { font-family: "Inter", system-ui, sans-serif; font-weight: 600; font-size: 1.45rem; color: var(--ink); line-height: 1.2; }
+    .rz-h { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin: 1.2rem 0 0.2rem; }
+    .rz-sub { font-size: 0.8rem; color: var(--faint); margin-bottom: 0.7rem; }
+    .rz-legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin: 0.4rem 0 0.8rem; }
+    .rz-legend i, .rz-chip i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 0.35rem; vertical-align: baseline; }
+    .rz-row { margin-bottom: 0.95rem; }
+    .rz-txt { font-size: 0.88rem; line-height: 1.45; color: #3a3a3a; margin-bottom: 0.3rem; }
+    .rz-barwrap { display: flex; align-items: center; gap: 0.55rem; }
+    .rz-pct { font-size: 0.75rem; font-weight: 600; color: var(--muted); min-width: 2.6rem; font-variant-numeric: tabular-nums; }
+    .rz-pct.l { text-align: right; }
+    .rz-bar { position: relative; flex: 1; height: 14px; }
+    .rz-bar::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--rz-axis); }
+    .rz-seg { position: absolute; top: 0; height: 14px; }
+    .rz-seg.agree { background: var(--rz-agree); border-radius: 0 4px 4px 0; }
+    .rz-seg.disagree { background: var(--rz-disagree); border-radius: 4px 0 0 4px; }
+    .rz-seg.pass { background: var(--rz-pass); border-radius: 2px; }
+    .rz-n { font-size: 0.72rem; color: var(--faint); margin-top: 0.15rem; }
+    .rz-chips { display: flex; gap: 0.9rem; flex-wrap: wrap; margin: 0.3rem 0 0.9rem; font-size: 0.82rem; color: var(--muted); }
+    .rz-dumb { height: 22px; margin: 0.25rem 0 0.1rem; padding: 0 10px; }
+    .rz-dcoord { position: relative; height: 100%; }
+    .rz-dumb .track { position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: var(--rz-track); border-radius: 1px; }
+    .rz-dumb .link { position: absolute; top: 10px; height: 2px; background: rgba(0,0,0,0.18); }
+    .rz-dumb .dot { position: absolute; top: 5px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fdfcf9; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,0.05); }
+    .rz-dumb .dl { position: absolute; top: -4px; font-size: 0.7rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .rs-stats { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .rs-num { font-size: 0.8rem; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .rs-num b { font-size: 0.92rem; }
+    .rs-num.muted { color: var(--faint); font-size: 0.76rem; }
+    .rs-bar { display: inline-block; height: 8px; border-radius: 4px; transform-origin: left center; }
+    .rz-row .rs-bar { transform: scaleX(0); }
+    .rp-in .rz-row .rs-bar { transform: scaleX(1); transition: transform 0.5s var(--ease-spring); }
+    .rz-adv { margin-top: 1.4rem; }
+    .rz-adv > summary {
+      font-size: 0.82rem; color: var(--green); font-weight: 600; cursor: pointer;
+      padding: 0.35rem 0; list-style-position: inside;
+    }
+    .rz-adv > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .rz-adv-body { padding-top: 0.2rem; }
+    .rz-adv .rz-row, .rz-adv .rz-chips { opacity: 1; transform: none; }
+    .rz-table { margin-top: 1rem; }
+    .rz-table summary { font-size: 0.8rem; color: var(--green); font-weight: 600; cursor: pointer; }
+    .rz-table table { width: 100%; border-collapse: collapse; margin-top: 0.6rem; font-size: 0.8rem; }
+    .rz-table th, .rz-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid rgba(0,0,0,0.06); color: #444; }
+    .rz-table th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--faint); }
+    .rz-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    #rz-tip { position: fixed; z-index: 50; background: #262626; color: #f5f4f0; font-size: 0.75rem; line-height: 1.5;
+      padding: 0.45rem 0.65rem; border-radius: 8px; pointer-events: none; display: none; max-width: 240px; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+    .vp-done { text-align: center; padding: 0.8rem 0 0.4rem; }
+    .vp-done .big { font-size: 1.5rem; margin-bottom: 0.4rem; }
+    .vp-done p { color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+
+    /* --- Forms --- */
+    form label, .fieldlabel {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin: 0.95rem 0 0.35rem;
+      color: #333;
+    }
+    form label span, .fieldlabel span { font-weight: 400; color: var(--faint); }
+    input[type="text"], input[type="email"], input[type="tel"], textarea, select {
+      width: 100%;
+      font-family: inherit;
+      font-size: 0.94rem;
+      padding: 0.62rem 0.8rem;
+      border: 1.5px solid var(--line);
+      border-radius: 10px;
+      background: rgba(255,255,255,0.92);
+      color: var(--ink);
+      transition: border-color 0.15s ease;
+    }
+    input:focus, textarea:focus { outline: none; border-color: var(--green); }
+    textarea { resize: vertical; min-height: 4.4rem; }
+    .charcount { font-size: 0.7rem; color: #b5b2aa; text-align: right; margin-top: 0.2rem; }
+    .check { display: flex; align-items: flex-start; gap: 0.55rem; margin-top: 0.95rem; font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+    .check input { margin-top: 0.2rem; accent-color: var(--green); }
+
+    .segmented { display: flex; gap: 0.5rem; }
+    .segmented label {
+      flex: 1; margin: 0;
+      display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+      border: 1.5px solid var(--line);
+      border-radius: 10px;
+      padding: 0.55rem;
+      font-size: 0.86rem; font-weight: 500;
+      cursor: pointer;
+      background: rgba(255,255,255,0.7);
+      transition: all 0.15s ease;
+    }
+    .segmented input { display: none; }
+    .segmented label .seg-name { color: inherit; font-weight: inherit; }
+    .segmented label:has(input:checked) {
+      border-color: var(--green);
+      background: var(--green-soft);
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    .hp { position: absolute; left: -9999px; top: -9999px; }
+
+    /* Notifications on this device */
+    .pane-note { font-size: 0.85rem; color: var(--muted); line-height: 1.55; margin-top: 0.7rem; }
+    .pane-note b { color: var(--ink); }
+    .push-on { color: var(--green-dark); }
+    .push-help { font-size: 0.84rem; color: #444; line-height: 1.55; margin-top: 0.6rem; }
+    .push-help:empty { display: none; }
+    .push-help ol { margin: 0.45rem 0 0 1.2rem; }
+    .push-help li { margin: 0.25rem 0; }
+    .push-adv { margin-top: 0.95rem; font-size: 0.85rem; }
+    .push-adv > summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 0.82rem; }
+    .push-adv > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .push-adv .push-help { margin-top: 0.4rem; }
+    .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--green); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+    .notice {
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      margin-top: 0.95rem;
+      display: none;
+    }
+    .notice.error { display: block; background: rgba(160, 80, 80, 0.1); border: 1px solid rgba(160, 80, 80, 0.25); color: #7c3535; }
+    .notice.success { display: block; background: var(--green-soft); border: 1px solid rgba(76, 132, 96, 0.3); color: var(--green-dark); }
+    .notice.info { display: block; background: #f4f1ea; border: 1px solid #e3dfd5; color: #5f5e5a; }
+    .notice a { color: inherit; font-weight: 600; }
+
+    /* --- Modal --- */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(26, 26, 46, 0.35);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 6vh 1rem;
+      z-index: 50;
+    }
+    .overlay.open { display: flex; }
+    .modal {
+      background: #fbfaf6;
+      border-radius: 18px;
+      max-width: 26rem;
+      width: 100%;
+      padding: 1.6rem 1.6rem 1.4rem;
+      box-shadow: 0 12px 48px rgba(26, 26, 46, 0.25);
+      animation: slideIn 0.22s ease;
+    }
+    .modal h3 { font-family: "DM Serif Display", serif; font-weight: 400; font-size: 1.35rem; margin-bottom: 0.35rem; }
+    .modal .sub { font-size: 0.85rem; color: var(--muted); line-height: 1.55; }
+    .signin-line { font-size: 0.85rem; color: var(--muted); line-height: 1.55; margin-top: 0.7rem; }
+    #si-code { font-size: 1.35rem; letter-spacing: 0.25em; text-align: center; font-variant-numeric: tabular-nums; }
+    .modal-actions { display: flex; gap: 0.6rem; margin-top: 1.3rem; justify-content: flex-end; align-items: center; }
+
+    .muted { color: var(--faint); font-size: 0.88rem; line-height: 1.6; }
+
+    .footer {
+      margin-top: 3.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid rgba(0,0,0,0.06);
+      font-size: 0.77rem;
+      color: var(--faint);
+      line-height: 1.8;
+    }
+    .footer a { color: #777; text-decoration: none; }
+    .footer a:hover { color: var(--green); }
+
+    .toast {
+      position: fixed;
+      bottom: 1.4rem; left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--ink);
+      color: #fff;
+      font-size: 0.85rem;
+      padding: 0.65rem 1.2rem;
+      border-radius: 100px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 60;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ============ Motion layer ============
+       One easing family, transform/opacity only (compositor-friendly),
+       entrances on fresh nodes, and a full reduced-motion opt-out. */
+    :root {
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-swift: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Buttons: lift on hover, satisfying press, visible keyboard focus */
+    .btn {
+      transition: transform 0.18s var(--ease-spring), box-shadow 0.18s var(--ease-swift),
+        background-color 0.18s var(--ease-swift), border-color 0.18s var(--ease-swift),
+        color 0.18s var(--ease-swift), opacity 0.18s var(--ease-swift);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.96); transition-duration: 0.06s; }
+    .btn-primary:hover { box-shadow: 0 5px 16px rgba(59, 107, 74, 0.35); }
+    .btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+    /* Topic cards: quiet hover raise */
+    #topics .card { transition: transform 0.25s var(--ease-spring), box-shadow 0.25s var(--ease-swift); }
+    #topics .card:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(26, 26, 46, 0.09); }
+
+    /* Entrances */
+    @keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes pop-in { 0% { opacity: 0; transform: scale(0.5); } 62% { transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+    .vp-statement { animation: rise-in 0.3s var(--ease-spring) both; }
+    .vp-done .big { animation: pop-in 0.5s var(--ease-spring) both; }
+    .vp-bar i { transition: width 0.45s var(--ease-spring); }
+
+    /* Results: bars draw from their anchor, rows drift up staggered,
+       group dots pop — all first-open only (rp-in gate set in JS). */
+    .rz-seg { transform: scaleX(0); }
+    .rz-seg.agree { transform-origin: left center; }
+    .rz-seg.disagree { transform-origin: right center; }
+    .rz-seg.pass { transform-origin: center center; }
+    .rp-in .rz-seg { transform: scaleX(1); transition: transform 0.55s var(--ease-spring); }
+    .rz-row, .rz-tiles, .rz-legend, .rz-chips { opacity: 0; transform: translateY(8px); }
+    .rp-in .rz-row, .rp-in .rz-tiles, .rp-in .rz-legend, .rp-in .rz-chips {
+      opacity: 1; transform: none;
+      transition: opacity 0.3s var(--ease-swift), transform 0.35s var(--ease-spring);
+    }
+    .rz-dumb .dot { opacity: 0; transform: scale(0.4); }
+    .rp-in .rz-dumb .dot { opacity: 1; transform: scale(1); transition: opacity 0.25s var(--ease-swift), transform 0.45s var(--ease-spring); }
+
+    /* Modal: fade the veil, spring the card */
+    .overlay { display: flex; visibility: hidden; pointer-events: none; opacity: 0;
+      transition: opacity 0.22s var(--ease-swift), visibility 0.22s; }
+    .overlay.open { visibility: visible; pointer-events: auto; opacity: 1; }
+    .modal { transform: translateY(16px) scale(0.98); opacity: 0;
+      transition: transform 0.28s var(--ease-spring), opacity 0.2s var(--ease-swift); }
+    .overlay.open .modal { transform: none; opacity: 1; }
+
+    /* Overlays that already animate get the same easing */
+    .toast { transition: opacity 0.25s var(--ease-swift), transform 0.3s var(--ease-spring); }
+    #screen-note { transition: opacity 0.28s var(--ease-swift), transform 0.32s var(--ease-spring); }
+
+    /* ============ Desktop layout ============ */
+    @media (min-width: 1080px) {
+      .wrap { max-width: 1040px; }
+      /* Landing: topics in two columns; an opened card takes the full row */
+      #topics {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem;
+        align-items: start;
+      }
+      #topics .card { margin-bottom: 0; }
+      #topics .card.expanded { grid-column: 1 / -1; }
+      body.topic-mode #topics { display: block; }
+      /* Full view: voting left, live results right when both are open */
+      body.topic-mode.results-open #topics .card {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 2.6rem;
+      }
+      body.topic-mode.results-open .topic-head,
+      body.topic-mode.results-open .topic-desc,
+      body.topic-mode.results-open .topic-stats,
+      body.topic-mode.results-open .topic-actions { grid-column: 1 / -1; }
+      body.topic-mode.results-open .vote-panel { grid-column: 1; }
+      body.topic-mode.results-open .results-panel {
+        grid-column: 2;
+        grid-row: span 2;
+        border-top: none;
+        border-left: 1px solid rgba(0,0,0,0.07);
+        padding: 0 0 0 2.2rem;
+        margin-top: 0.95rem;
+      }
+    }
+
+    /* Loading skeleton (topic pages) — calm, not a text screen. Pulse uses
+       opacity only (compositor-friendly), no layout/paint churn. */
+    .skel { pointer-events: none; animation: skel-pulse 1.5s ease-in-out infinite; }
+    .skel-line, .skel-pill { background: rgba(0,0,0,0.07); border-radius: 6px; }
+    .skel-line { height: 0.85rem; margin-bottom: 0.7rem; }
+    .skel-line.w90 { width: 90%; } .skel-line.w80 { width: 80%; } .skel-line.w60 { width: 60%; height: 1.2rem; margin-bottom: 1rem; }
+    .skel-row { display: flex; gap: 0.6rem; margin-top: 1.3rem; }
+    .skel-pill { flex: 1; height: 2.4rem; border-radius: 10px; }
+    @keyframes skel-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+    /* Pre-paint layout: hide the sections that don't belong on this URL so
+       the correct page renders directly, never home-first-then-reshape. */
+    /* Cross-link to the petitions surface. Deliberately visible in every mode
+       — it is a different kind of civic act, not a sub-view of a topic. */
+    .nav-row {
+      display: flex; align-items: baseline; gap: 0.55rem; flex-wrap: wrap;
+      margin: 0 0 1.5rem; padding: 0.75rem 1.05rem; border-radius: 14px;
+      background: var(--card); border: 1px solid rgba(255,255,255,0.9);
+      box-shadow: 0 1px 4px rgba(26,26,46,0.06); text-decoration: none; color: inherit;
+      transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease;
+    }
+    .nav-row:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(26,26,46,0.1); }
+    .nav-row b { color: var(--green-dark); font-size: 0.92rem; white-space: nowrap; }
+    .nav-row span { flex: 1 1 14rem; font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
+    .nav-row i { color: var(--green); font-style: normal; font-weight: 700; }
+
+    .boot-topic #topics-heading, .boot-topic #new-topic, .boot-topic #create-card,
+    .boot-topic #activity-view {
+      display: none !important;
+    }
+    .boot-topic #back-home { display: inline-flex !important; }
+    .boot-activity #topics-heading, .boot-activity #topics,
+    .boot-activity #new-topic, .boot-activity #create-card {
+      display: none !important;
+    }
+    .boot-activity #activity-view { display: block !important; }
+
+    /* Accessibility: motion is an enhancement, never a requirement */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001s !important;
+        animation-delay: 0s !important;
+        transition-duration: 0.001s !important;
+        transition-delay: 0s !important;
+      }
+    }
+
+/* The home page: homepage-only composition, existing app controls retained. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.home-masthead,.home-only{display:none}
+.home-base{--ink:#203e35;--green:#2e6049;--green-dark:#244b3b;--muted:#5b655f;--faint:#667169;--line:#d8ddd2}
+.home-base body{background:#f5f4ed;color:var(--ink)}
+.home-base .wrap{max-width:1240px;padding:0 36px 32px}
+.home-base .home-masthead{display:flex;align-items:center;gap:26px;border-bottom:1px solid #cdd4c8;padding:24px 0}
+.home-wordmark{font:400 31px/1 "DM Serif Display",Georgia,serif;color:#244738;text-decoration:none;white-space:nowrap;letter-spacing:-1px}
+.home-wordmark em{font-weight:400}
+.home-nav{display:flex;align-items:center;gap:28px;margin-left:auto}
+.home-nav a{font-size:13px;font-weight:600;text-decoration:none;color:#41574b;padding:12px 0;border-bottom:2px solid transparent}
+.home-nav a[aria-current]{color:#244738;border-color:#244738}
+.home-nav a:hover{border-color:#80927c}
+.home-base .utility-bar{margin:0;padding:12px 0;justify-content:flex-end;border-bottom:1px solid #e0e3d8}
+.home-base .me{margin-right:auto;box-shadow:none;border:1px solid #d4dccf;background:#fffef9;min-height:44px}
+.home-base .my-stats{box-shadow:none;background:none;border:0;padding:0;gap:20px}
+.home-base .ms{min-width:48px;min-height:44px}
+.home-base .ms-n{font-size:19px}.home-base .ms-l{font-size:10px;letter-spacing:.07em;color:#5b655f}
+.home-active .home-only{display:block}
+.home-active .topbar,.home-active .nav-row{display:none}
+.home-active .home-hero{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:48px;align-items:center;padding:38px 0 36px;border-bottom:1px solid #cdd4c8}
+.home-kicker{font:600 10px/1.5 Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#536a58;display:flex;align-items:center;gap:9px}
+.home-kicker:before{content:"";width:6px;height:6px;border-radius:50%;background:#7b8e62}
+.home-hero h1{font:400 clamp(42px,5.1vw,66px)/1.02 "DM Serif Display",Georgia,serif;letter-spacing:-2.1px;margin:15px 0 16px;max-width:750px}
+.home-hero h1 em{font-weight:400;color:#56734e}
+.home-deck{font-size:15px;line-height:1.7;max-width:560px;color:#536257}
+.home-hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.home-base .btn{border-radius:7px;min-height:42px;box-shadow:none}
+.home-base .btn-primary{background:#2e6049;border-color:#2e6049}
+.home-base .btn-primary:hover{background:#214d38}
+.home-base .btn-outline{border-color:#becabd;color:#365b42}
+.home-note{background:#e8eddb;border:1px solid #d2dcc2;padding:24px;position:relative;transform:rotate(1.5deg);border-radius:2px 2px 16px 2px}
+.home-note:before{content:"";position:absolute;top:-8px;left:calc(50% - 27px);height:16px;width:54px;background:#d4dcc6;opacity:.8;transform:rotate(-3deg)}
+.home-note svg{width:45px;height:45px;margin-bottom:13px;color:#537148}
+.home-note h2{font:400 25px/1.15 "DM Serif Display",Georgia,serif;margin:0 0 10px}
+.home-note p{font-size:12px;line-height:1.7;color:#4b614a}
+.home-note a{display:inline-flex;gap:15px;align-items:center;min-height:44px;margin-top:10px;font-size:12px;font-weight:600;color:#2e5139}
+.home-active .community-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:44px;align-items:start;padding-top:32px}
+.community-main{min-width:0}
+.home-active #topics-heading{font-size:30px;letter-spacing:-.6px;margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.home-active #topics-heading small{margin-left:0}
+.home-active #sort-toggle{font-size:11px;color:#536257;min-height:44px}
+.home-topic-intro{font-size:12px;line-height:1.6;color:#5b655f;margin:4px 0 18px}
+.home-active .topic-tools{display:flex;gap:10px;margin:0 0 18px;align-items:center;flex-wrap:wrap}
+.topic-search{position:relative;flex:1 1 180px;margin:0}
+.topic-search svg{position:absolute;left:13px;top:13px;width:17px;height:17px;pointer-events:none;color:#60715f}
+.home-base .topic-search input{height:44px;padding:10px 12px 10px 38px;margin:0;border:1px solid #c4cfc0;border-radius:7px;background:#fffef9;font-size:12px;width:100%}
+.topic-filter{border:1px solid #c4cfc0;border-radius:7px;min-height:44px;padding:10px 13px;background:transparent;color:#466147;font:600 11px Inter,system-ui;cursor:pointer}
+.topic-filter[aria-pressed=true]{background:#e0e8d8;border-color:#64805a;color:#2a4c31}
+.home-active #topics{display:block}
+.home-active #topics>.card{position:relative;background:#fffef9;border:1px solid #d8ddd1;border-radius:10px;margin-bottom:14px;padding:23px 24px;box-shadow:0 2px 2px #29422b03;backdrop-filter:none;animation:none}
+.home-active #topics>.card:hover{transform:none;box-shadow:0 5px 15px #29422b09;border-color:#aabb9f}
+.home-active .topic-title{font:400 25px/1.18 "DM Serif Display",Georgia,serif;letter-spacing:-.2px}
+.home-active .topic-desc{font-size:12px;line-height:1.7;color:#5b655f;margin-top:10px}
+.home-active .topic-open{width:36px;height:36px;background:none;color:#496449;border-color:#ccd7c4}
+.home-active .topic-stats{font-size:10px;margin-top:13px;gap:17px;color:#65715f}
+.home-active .topic-stats b{color:#465b41}
+.home-active .topic-actions{gap:8px;margin-top:18px}
+.home-active .topic-actions .btn{font-size:11px;min-height:40px;padding:9px 15px}
+.home-active .topic-actions .btn.following{background:#edf1e7;color:#3f603b;border-color:#b9cbb0}
+.home-active #new-topic{font-size:31px;margin:36px 0 15px;scroll-margin-top:25px}
+.home-active #create-card{background:#edf0e5;border:1px solid #d5ddcc;border-radius:10px;box-shadow:none;padding:26px}
+.home-active #create-card>.muted{font-size:12px;line-height:1.7}
+.home-base :is(input,textarea){background:#fffefb;color:#203e35}
+.home-base :is(input,textarea):focus{border-color:#3e6c47}
+.home-base :is(a,button,input,textarea,summary):focus-visible{outline:3px solid #98652f;outline-offset:4px;box-shadow:none}
+.home-side{min-width:0}
+.home-side-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid #cdd4c8;padding-bottom:13px}
+.home-side-head h2{font:400 26px/1.2 "DM Serif Display",Georgia,serif;margin:0;letter-spacing:-.4px}
+.home-side-head a{font-size:11px;color:#38573d;min-height:44px;display:flex;align-items:center;white-space:nowrap}
+.home-side-label{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#5a6a52;margin:18px 0 5px;font-weight:600}
+.home-event{display:grid;grid-template-columns:43px minmax(0,1fr);gap:15px;color:inherit;text-decoration:none;padding:18px 0;border-bottom:1px solid #dce1d4}
+.home-event-date{border:1px solid #cdd8c1;border-radius:5px;text-align:center;align-self:start;background:#e8eddc;padding:6px 0;color:#45613b}
+.home-event-date small{display:block;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;line-height:1.5}
+.home-event-date b{font:400 24px/1.2 "DM Serif Display",Georgia,serif}
+.home-event h3{font-size:13px;line-height:1.4;font-weight:600;margin:0 0 6px}
+.home-event p{font-size:10px;line-height:1.6;color:#58674f}
+.home-event:hover h3{text-decoration:underline;text-underline-offset:3px}
+.home-side .home-calendar-link{display:flex;justify-content:space-between;align-items:center;min-height:48px;color:#36583d;font-size:11px;font-weight:600;text-decoration:none}
+.home-petition{margin-top:24px;border:1px solid #d8cfb7;border-radius:9px;padding:23px;background:#eee7d7}
+.home-petition .home-kicker{color:#776449}.home-petition .home-kicker:before{background:#958466}
+.home-petition h2{font:400 29px/1.14 "DM Serif Display",Georgia,serif;margin:13px 0 12px;color:#514d35}
+.home-petition p{font-size:12px;line-height:1.75;color:#69604e}
+.home-petition a{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:#605437;min-height:44px;margin-top:10px}
+.home-how{margin-top:30px;padding:0 2px}.home-how h2{font:400 24px/1.2 "DM Serif Display",Georgia,serif;margin:0 0 18px}
+.home-how ol{list-style:none;counter-reset:step}.home-how li{counter-increment:step;position:relative;padding:0 0 20px 31px;font-size:11px;color:#596650;line-height:1.7}
+.home-how li:before{content:counter(step);position:absolute;left:0;top:0;border:1px solid #c4cfba;border-radius:50%;width:21px;height:21px;text-align:center;font-size:10px;color:#506744}
+.home-how strong{display:block;color:#365039;font-size:12px;margin-bottom:3px}
+.home-empty{padding:28px;border:1px dashed #b7c6ac;border-radius:8px;color:#52634b;font-size:13px;line-height:1.7}
+.home-clear{display:block;margin-top:12px;min-height:44px;background:#fffef9;border:1px solid #bac8ad;border-radius:6px;color:#365b42;padding:8px 14px;cursor:pointer}
+.home-base .footer{margin-top:44px;padding-top:24px;border-top:1px solid #cdd4c8;color:#5b655f;line-height:1.9}
+.home-base .footer a{color:#37563f;display:inline-block;padding:5px}
+.home-skip{position:fixed;top:-100px;left:16px;z-index:9999;padding:14px 22px;background:#254b37;color:#fff;border-radius:4px}
+.home-skip:focus{top:12px}
+.home-base .topbar{margin-top:25px}
+.home-base .community-main :is(h2,h3,a,p){overflow-wrap:anywhere}
+@media(min-width:1500px){.home-base .wrap{max-width:1340px}.home-active .community-layout{grid-template-columns:minmax(0,1fr) 360px;gap:60px}}
+@media(max-width:900px){.home-active .home-hero{grid-template-columns:minmax(0,1fr) 240px;gap:25px}.home-active .community-layout{grid-template-columns:minmax(0,1fr) 275px;gap:25px}.home-base .wrap{padding-left:24px;padding-right:24px}.home-note{padding:21px}.home-nav{gap:20px}}
+@media(max-width:720px){.home-base .wrap{padding:0 20px 25px}.home-base .home-masthead{padding:20px 0;gap:15px;flex-wrap:wrap}.home-wordmark{font-size:28px}.home-nav{gap:17px}.home-nav a{font-size:11px}.home-active .home-hero{grid-template-columns:1fr;padding:28px 0}.home-hero h1{font-size:48px;letter-spacing:-1.8px;max-width:520px}.home-deck{font-size:14px}.home-note{display:none}.home-active .community-layout{display:flex;flex-direction:column;gap:30px;padding-top:24px}.community-main,.home-side{width:100%}.home-active #topics-heading{font-size:28px;gap:5px}.home-active .topic-title{font-size:24px}.home-active #topics>.card{padding:21px}.home-active #create-card{padding:22px}.home-base .my-stats{gap:10px}.home-side{border-top:1px solid #cdd4c8;padding-top:25px}.home-active #new-topic{font-size:29px}.home-base .footer{font-size:11px}.home-side-head h2{font-size:28px}}
+@media(max-width:380px){.home-base .wrap{padding-left:16px;padding-right:16px}.home-base .home-masthead{gap:8px}.home-nav{margin-left:0;width:100%;gap:25px}.home-hero h1{font-size:41px}.home-active #topics>.card{padding:18px}.home-base .my-stats{gap:3px}.home-base .me{padding-left:10px;font-size:12px}.home-base .ms-n{font-size:17px}.home-base .ms-l{font-size:8px}}
+@media(prefers-reduced-motion:reduce){.home-note{transform:none}.home-base *{scroll-behavior:auto!important}}
+
+
+.home-active .home-hero{padding-top:26px;padding-bottom:26px}.home-note{padding:20px}.home-note svg{width:30px;height:30px;margin-bottom:8px}.home-note h2{font-size:23px}.home-note p{font-size:11px;line-height:1.6}.home-note a{min-height:36px;margin-top:5px}.home-base .home-masthead{padding-top:20px;padding-bottom:20px}
+
+@media(max-width:720px){.home-nav{margin-left:0}.home-hero-actions .btn{font-size:12px;padding:10px 13px}.home-active .topic-desc{font-size:14px}.home-active .topic-stats{font-size:11px}.home-active .topic-actions .btn{font-size:12px;min-height:44px}.home-event h3{font-size:15px}.home-event p,.home-petition p,.home-how li{font-size:13px}.home-how strong{font-size:14px}.home-base input,.home-base textarea{font-size:16px!important}}
+
+/* Consistency sweep: one site shell, stable working surfaces in every mode. */
+.home-base .topbar,.home-base .nav-row{display:none}
+.home-base:not(.home-active) .community-layout{display:block;padding-top:26px}
+.home-base:not(.home-active) .community-main{max-width:960px;margin:0 auto}
+.home-base .card,.home-base .act-group{background:#fffef9;border:1px solid #d8ddd1;border-radius:10px;box-shadow:none;backdrop-filter:none}
+.home-base #topics .card,.home-base #topics .card:hover{transform:none;transition:border-color .15s ease,box-shadow .15s ease}
+.home-base .btn:hover,.home-base .btn:active,.home-base .ms:hover,.home-base .act-remove:hover,.home-base .topic-open:hover{transform:none}
+.home-base .btn{min-height:44px}
+.home-base #back-home,.home-base #activity-back{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px!important;margin:0 0 22px;border:1px solid #c5cfbd;border-radius:7px;background:#fffef9;color:#365b42;font:600 13px/1.4 Inter,system-ui;text-decoration:none}
+.home-base #back-home:hover,.home-base #activity-back:hover{background:#e9eede;border-color:#718c60}
+.home-base .topic-title:is(h1){font:400 clamp(29px,4vw,43px)/1.15 "DM Serif Display",Georgia,serif;letter-spacing:-.7px;margin:0;max-width:850px}
+.home-base:not(.home-active) #topics>.card{padding:30px}
+.home-base:not(.home-active) .topic-desc{font-size:15px;line-height:1.75;max-width:780px;margin-top:15px;color:#536257}
+.home-base:not(.home-active) .topic-stats{font-size:12px;color:#5b655f;margin-top:18px}
+.home-base:not(.home-active) .topic-actions{margin:22px 0 0}
+.home-base .topic-title,.home-base .topic-desc,.home-base .share-hint,.home-base .vp-statement{overflow-wrap:anywhere}
+.home-base .share-bar{background:transparent;border:1px solid #d5ddcc;border-radius:9px;padding:18px 20px;box-shadow:none;gap:20px}
+.home-base .share-hint{color:#36503d;font-size:13px}.home-base .share-hint small{color:#5b655f}
+.home-base .share-btn{min-width:40px;min-height:40px;transform:none!important}
+.home-base .share-btn:hover{box-shadow:none;background:#e9eede;color:#244b3b}
+.home-base #activity-title{font:400 clamp(30px,4vw,42px)/1.15 "DM Serif Display",Georgia,serif;margin:0 0 20px!important}
+.home-base .activity-tabs{margin-bottom:24px}
+.home-base .activity-tabs button{min-height:44px}
+.home-base .modal{background:#fffef9;border:1px solid #d1dac8;border-radius:12px;box-shadow:0 16px 60px #203e3526;max-height:calc(100dvh - 40px);overflow-y:auto}
+.home-base .modal h3{font:400 29px/1.2 "DM Serif Display",Georgia,serif}
+.home-base .modal .sub{font-size:14px;line-height:1.65;color:#536257}
+.home-base #home-search-status{display:none}.home-active #home-search-status{display:block}
+.home-base .vp-done{background:#f0f3e9;border-radius:8px;padding:24px;margin-top:10px}
+.home-base .vp-done .big{font-size:24px;animation:none}
+.home-base .topic-actions [aria-expanded=true]{background:#e7eddf;color:#244b3b;border-color:#8da57a}
+.home-base .topic-actions .btn-primary[aria-expanded=true]{background:#2e6049;color:white}
+@media(min-width:1080px){
+ .home-base body.topic-mode.results-open #topics>.card{display:block}
+ .home-base body.topic-mode.results-open #topics>.card.both-panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:30px}
+ .home-base body.topic-mode.results-open #topics>.card:not(.both-panels) .results-panel{border-left:0;border-top:1px solid #d8ddd1;padding:20px 0 0;max-width:100%}
+ .home-base body.topic-mode.results-open .vote-panel,.home-base body.topic-mode.results-open .results-panel{min-width:0}
+}
+@media(max-width:720px){
+ .home-base:not(.home-active) .community-layout{padding-top:20px}
+ .home-base:not(.home-active) #topics>.card{padding:22px 18px}
+ .home-base .topic-title:is(h1){font-size:30px}
+ .home-base .share-bar{align-items:flex-start;flex-direction:column;gap:15px;padding:18px}
+ .home-base .share-btns{flex-wrap:wrap}
+ .home-base .modal{max-height:calc(100dvh - 24px);padding:22px 18px}
+ .home-base .modal-actions{flex-wrap:wrap}
+ .home-base .topic-actions .btn{min-height:44px}
+ .home-base:not(.home-active) .topic-desc{font-size:14px}
+}
+
+
+.activity-active #back-home,.activity-active .share-bar{display:none!important}
+  </style>
+  <script>
+    // Detect OIDC callback from Auth0 and load admin app to process it
+    var params = new URLSearchParams(window.location.search);
+    if (params.has("code") && params.has("state")) {
+      window.location.replace("/home2" + window.location.search);
+    }
+    if (params.has("error")) {
+      window.location.replace("/home2" + window.location.search);
+    }
+  </script>
+</head>
+<body>
+  <a href="#main-content" class="home-skip">Skip to content</a>
+  <div id="rz-tip"></div>
+  <div id="screen-note"></div>
+  <div class="wrap"><header class="home-masthead"><a class="home-wordmark" href="{{homeUrl}}" aria-label="{{wordmarkLabel}}">{{raw:wordmarkHtml}}</a><nav class="home-nav" aria-label="Main navigation">{{raw:nav.discussions}}</nav></header>
+    <div class="utility-bar">
+      <button class="me" id="me-btn" title="Account &amp; notification settings">
+        <span id="me-label">Sign up for updates</span>
+        <span class="dot" id="me-dot">+</span>
+      </button>
+      <div class="my-stats" id="my-stats" style="display:none">
+        <button type="button" class="ms" data-activity="votes" title="Review your votes"><span class="ms-n" id="ms-votes">0</span><span class="ms-l">votes</span></button>
+        <button type="button" class="ms" data-activity="statements" title="See your statements"><span class="ms-n" id="ms-stmts">0</span><span class="ms-l">statements</span></button>
+        <button type="button" class="ms" data-activity="topics" title="Manage your topics"><span class="ms-n" id="ms-topics">0</span><span class="ms-l">topics</span></button>
+      </div>
+    </div>
+    <div class="topbar">
+      <div class="brand">
+        <h1>{{raw:brandHtml}}</h1>
+        <div class="tag">{{tagline}}</div>
+      </div>
+    </div>
+
+{{#if modules.calendar}}    <a class="nav-row" href="{{paths.calendar}}">
+      <b>&#x1f5d3; Community calendar</b>
+      <span>Find something to do, add an event, and make plans with your neighbors.</span>
+      <i aria-hidden="true">&rarr;</i>
+    </a>
+
+{{/if}}{{#if modules.petitions}}    <a class="nav-row" href="{{paths.petitions}}">
+      <b>&#x1f4dc; Petitions</b>
+      <span>A topic maps what people think, privately. A petition is the other thing &mdash; one
+      statement, signed in public. Print sheets and collect signatures in person too.</span>
+      <i aria-hidden="true">&rarr;</i>
+    </a>
+{{/if}}
+<section class="home-only home-hero" aria-labelledby="home-title"><div><p class="home-kicker">{{hero.kicker}}</p><h1 id="home-title">A little more <em>connected.</em></h1><p class="home-deck">{{raw:hero.deck}}</p><div class="home-hero-actions"><a class="btn btn-primary" href="#topics-heading">Join a conversation <span aria-hidden="true">↘</span></a><a class="btn btn-outline" href="#new-topic">Start a topic <span aria-hidden="true">+</span></a></div></div><aside class="home-note" aria-label="Welcome to the forum"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 10h28v19H18l-8 7v-7H5z"/><path d="M33 18h10v21h-7l-6 5v-5H20v-10M12 17h14M12 22h9"/></svg><h2>Different views.<br>Common ground.</h2><p>Agree, disagree, or pass. See where neighbors connect. Your vote stays anonymous.</p><a href="#home-how">How it works <span aria-hidden="true">↗</span></a></aside></section>
+    <div class="community-layout"><main class="community-main" id="main-content" tabindex="-1">
+    <a class="btn btn-link" id="back-home" href="{{paths.discussions}}" style="display:none;padding-left:0">&larr; All discussions</a>
+
+    <div id="activity-view" style="display:none">
+      <a class="btn btn-link" id="activity-back" href="#" style="padding-left:0">&larr; Back to topics</a>
+      <h1 id="activity-title" tabindex="-1" style="margin-top:0.6rem">Your activity</h1>
+      <div class="activity-tabs">
+        <button type="button" data-tab="votes">Votes</button>
+        <button type="button" data-tab="statements">Statements</button>
+        <button type="button" data-tab="topics">My topics</button>
+      </div>
+      <div id="activity-body"><p class="muted">Loading…</p></div>
+    </div>
+
+    <h2 id="topics-heading" tabindex="-1">The conversation <small><button type="button" id="sort-toggle" title="Click to change sorting">sorted by engagement &#x21C5;</button></small></h2>
+<p class="home-only home-topic-intro">What matters to you matters here. Add your perspective.</p><div class="home-only topic-tools" role="search" aria-label="Find a conversation"><label class="topic-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="home-topic-search" type="search" aria-label="Search conversations" placeholder="Find a conversation…" autocomplete="off"></label><button class="topic-filter" id="home-follow-filter" type="button" aria-pressed="false">Following</button></div><div id="home-search-status" class="sr-only" role="status"></div><div id="topics"><p class="muted">Loading topics…</p></div>
+
+    <h2 id="new-topic" tabindex="-1">Start a new topic</h2>
+    <div class="card" id="create-card">
+      <p class="muted">
+        Anyone can open a topic — no login needed. Give it a clear title, a
+        little context, and a few starting statements for neighbors to vote on.
+      </p>
+      <form id="create-form" autocomplete="off">
+        <label for="f-topic">Topic title</label>
+        <input type="text" id="f-topic" maxlength="140" required
+               placeholder="{{examples.topic}}">
+        <div class="charcount"><span id="cc-topic">0</span>/140</div>
+
+        <label for="f-desc">Context <span>(optional)</span></label>
+        <textarea id="f-desc" maxlength="600"
+                  placeholder="Why this, why now? A sentence or two of background helps neighbors vote thoughtfully."></textarea>
+
+        <label>Starting statements <span>(optional — short, one idea each)</span></label>
+        <input type="text" class="f-seed" aria-label="Starting statement 1" maxlength="140" placeholder='A clear position — “{{examples.statement}}”'>
+        <input type="text" class="f-seed" aria-label="Starting statement 2" maxlength="140" style="margin-top:0.5rem" placeholder="A different take — even one you disagree with.">
+        <input type="text" class="f-seed" aria-label="Starting statement 3" maxlength="140" style="margin-top:0.5rem" placeholder="One more angle — the middle ground, a tradeoff, a condition…">
+
+        <!-- honeypot -->
+        <div class="hp" aria-hidden="true">
+          <label for="f-website">Website</label>
+          <input type="text" id="f-website" tabindex="-1" autocomplete="off">
+        </div>
+
+        <div style="margin-top:1.35rem">
+          <button type="submit" class="btn btn-primary" id="f-submit">
+            Create topic
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div id="form-notice" class="notice"></div>
+      </form>
+    </div>
+
+</main><aside class="home-only home-side" aria-label="Around the {{place.kind}}">{{#if modules.calendar}}<section aria-labelledby="home-events-heading"><div class="home-side-head"><h2 id="home-events-heading">Out &amp; about</h2><a href="{{paths.calendar}}">Calendar <span aria-hidden="true">&nbsp;↗</span></a></div><p class="home-side-label">Coming up in {{place.name}}</p><div id="home-events" aria-live="polite" aria-busy="true"><p class="home-topic-intro">Finding your next local outing…</p></div><a class="home-calendar-link" href="{{paths.calendar}}?view=weekend">Make a weekend of it <span aria-hidden="true">→</span></a></section>{{/if}}{{#if modules.petitions}}<section class="home-petition" aria-labelledby="home-petition-heading"><p class="home-kicker">Put your name to it</p><h2 id="home-petition-heading">An idea worth<br>standing behind?</h2><p>Find a community petition or start your own. Sign online, collect signatures in person, and bring neighbors together.</p><a href="{{paths.petitions}}">Explore petitions <span aria-hidden="true">↗</span></a></section>{{/if}}<section class="home-how" id="home-how" aria-labelledby="home-how-heading"><h2 id="home-how-heading">A different kind of forum.</h2><ol><li><strong>Find a conversation.</strong>Choose something you care about, or bring a new topic to the table.</li><li><strong>Say where you stand.</strong>Vote on short statements or add your own. No account needed to take part.</li><li><strong>See the bigger picture.</strong>Explore the results. Follow a topic to hear when neighbors add new perspectives.</li></ol></section></aside></div>
+    <div class="footer">
+      Voting is anonymous. Follow a topic to hear about new statements
+      <span id="foot-how">as a notification on your phone or by email</span>, and stop any time.<br>
+      {{raw:footerHtml}}
+
+      <details class="bug-report" id="bug-report">
+        <summary>&#x1f41e; Report a bug</summary>
+        <form id="bug-form">
+          <textarea id="bug-text" aria-label="Describe the problem" maxlength="2000" placeholder="What were you doing, what happened, and what did you expect instead? (e.g. “Tapped Agree on my iPhone — nothing happened.”)"></textarea>
+          <input type="text" id="bug-contact" aria-label="Reply email (optional)" maxlength="120" placeholder="Your email, if you’d like a reply (optional)">
+          <div class="hp" aria-hidden="true"><input type="text" id="bug-website" tabindex="-1" autocomplete="off"></div>
+          <button type="submit" class="btn btn-outline">Send report</button>
+        </form>
+{{#if bugEmail}}        <div class="bug-mail">Or email us: <a href="mailto:{{bugEmail}}">{{bugEmail}}</a></div>
+{{/if}}      </details>
+    </div>
+  </div>
+
+  <!-- Account / notifications modal -->
+  <div class="overlay" id="acct-overlay" role="dialog" aria-modal="true" aria-labelledby="acct-title" tabindex="-1">
+    <div class="modal">
+      <h3 id="acct-title">Get updates</h3>
+      <p class="sub">
+        When topics you follow get new statements, we'll let you know so you
+        can vote. No password. Your votes are never shown publicly, but an
+        account does privately link them to this device or your email so we
+        never ask you twice — for complete anonymity, vote without one.
+      </p>
+      <p class="signin-line" id="signin-line">Already have an account? <button type="button" class="linkish" id="signin-open">Sign in with your email</button></p>
+      <p class="signin-line" id="admin-line" hidden>You’re a forum admin. <a class="linkish" href="/admin">Open the admin page</a></p>
+      <form id="acct-form" autocomplete="on">
+        <label for="a-name">Name <span>(optional — only used in messages to you)</span></label>
+        <input type="text" id="a-name" maxlength="60" placeholder="First name is plenty — e.g. Maria">
+
+        <div id="via-row" hidden>
+          <div class="fieldlabel">Send updates via <span>(either or both)</span></div>
+          <div class="segmented">
+            <label id="seg-push"><input type="radio" name="a-channel" value="push">&#x1f514; <span class="seg-name" id="seg-push-name">This phone</span><span class="seg-check">&#x2713;</span></label>
+            <label id="seg-email"><input type="radio" name="a-channel" value="email" checked>&#x2709;&#xfe0f; Email<span class="seg-check">&#x2713;</span></label>
+          </div>
+        </div>
+
+        <div id="push-pane" hidden>
+          <p class="pane-note" id="push-note"></p>
+          <div class="push-help" id="push-help"></div>
+        </div>
+
+        <div id="email-pane">
+          <label for="a-contact" id="a-contact-label">Email address</label>
+          <input type="email" id="a-contact" placeholder="you@example.com">
+        </div>
+
+        <details class="push-adv" id="push-adv" hidden>
+          <summary id="push-adv-title">Advanced: notifications on this iPhone</summary>
+          <div class="push-help" id="push-adv-body"></div>
+        </details>
+
+        <div class="check">
+          <input type="checkbox" id="a-alltopics">
+          <label for="a-alltopics" style="margin:0;font-weight:400">Also tell me whenever a <b>new topic</b> is opened</label>
+        </div>
+
+        <div class="hp" aria-hidden="true">
+          <input type="text" id="a-website" tabindex="-1" autocomplete="off">
+        </div>
+
+        <div id="acct-verify" style="display:none;margin-top:0.6rem">
+          <div class="fieldlabel" id="verify-msg" style="font-weight:400;line-height:1.45"></div>
+        </div>
+
+        <div id="acct-notice" class="notice"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-quiet" id="acct-signout" style="margin-right:auto;display:none" title="Sign out on this device">Sign out</button>
+          <button type="button" class="btn btn-outline" id="acct-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="acct-save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Signing back in: an emailed link, or the code from it -->
+  <div class="overlay" id="signin-overlay" role="dialog" aria-modal="true" aria-labelledby="signin-title" tabindex="-1">
+    <div class="modal">
+      <h3 id="signin-title">Sign in</h3>
+      <p class="sub" id="signin-sub"></p>
+      <form id="signin-form" autocomplete="on">
+        <div id="signin-step-email">
+          <label for="si-email">Email address</label>
+          <input type="email" id="si-email" autocomplete="email" placeholder="you@example.com">
+        </div>
+        <div id="signin-step-code" hidden>
+          <label for="si-code">6-digit code <span>(from the email)</span></label>
+          <input type="text" id="si-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000">
+        </div>
+        <div id="signin-notice" class="notice"></div>
+        <div class="modal-actions">
+          <button type="button" class="linkish" id="si-again" style="margin-right:auto;display:none">Different email</button>
+          <button type="button" class="btn btn-outline" id="si-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="si-submit">Email me a link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    'use strict';
+
+    // ---------- Local identity ----------
+    var LS_ACCOUNT = '{{js:storagePrefix}}-account';
+    var LS_KEYS = '{{js:storagePrefix}}-creator-keys';
+    var LS_XID = '{{js:storagePrefix}}-xid';
+    var LS_TOKENS = '{{js:storagePrefix}}-tokens';
+
+    function lsGet(k, fallback) {
+      try { return JSON.parse(localStorage.getItem(k)) || fallback; }
+      catch (e) { return fallback; }
+    }
+    function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+    var _xidCache = null; // survives localStorage write failures within a page
+    function myXid() {
+      if (_xidCache) return _xidCache;
+      var x = lsGet(LS_XID, null);
+      // Only a genuine browser identity is ever usable here — a server-side
+      // synthetic (email:*) or corrupted value must not leak into voting.
+      if (x && !/^web:[0-9a-f-]{36}$/.test(x)) x = null;
+      if (!x) {
+        x = 'web:' + ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, function (c) {
+          return (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16);
+        });
+        lsSet(LS_XID, x);
+      }
+      _xidCache = x;
+      return x;
+    }
+    function account() { return lsGet(LS_ACCOUNT, null); }
+    function creatorKeys() { return lsGet(LS_KEYS, {}); }
+
+    // Modern morph for user-triggered layout changes (View Transitions API,
+    // progressive enhancement — plain render everywhere else).
+    function withViewTransition(fn) {
+      if (document.startViewTransition &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.startViewTransition(fn);
+      } else {
+        fn();
+      }
+    }
+
+    // Eased count-up for stat tiles
+    function countUp(el) {
+      var target = parseInt(el.getAttribute('data-n'), 10) || 0;
+      var t0 = performance.now(), dur = 600;
+      function step(t) {
+        var p = Math.min(1, (t - t0) / dur);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function screenNote(html, kind, ms) {
+      var n = document.getElementById('screen-note');
+      n.className = kind === 'success' ? 'success' : '';
+      n.innerHTML = html;
+      // restart the transition even on back-to-back notes
+      n.classList.remove('show');
+      void n.offsetWidth;
+      n.classList.add('show');
+      clearTimeout(n._h);
+      n._h = setTimeout(function () { n.classList.remove('show'); }, ms || 4200);
+    }
+
+    function hideNote() {
+      var n = document.getElementById('screen-note');
+      clearTimeout(n._h);
+      n.classList.remove('show');
+    }
+    document.getElementById('screen-note').addEventListener('click', hideNote);
+
+    function toast(msg) {
+      var t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._h);
+      t._h = setTimeout(function () { t.classList.remove('show'); }, 3200);
+    }
+
+    // HTML-escapes text for element content and for attribute values (quotes too).
+    var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    function esc(s) {
+      return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return ESC[c]; });
+    }
+
+    function api(path, body) {
+      return fetch(path, {
+        method: body ? 'POST' : 'GET',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined
+      }).then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok) { var e = new Error(d.error || 'Request failed'); e.status = r.status; throw e; }
+          return d;
+        });
+      });
+    }
+
+    // ---------- Notifications on this device (Web Push) ----------
+    // The usual Web Push steps: register the service worker,
+    // ask for permission straight from a tap, subscribe with the hub's key.
+    // Android phones and computers get it in one tap. iPhones only allow it
+    // from the forum's Home Screen app, so there it sits under "Advanced".
+    var LS_PUSH = '{{js:storagePrefix}}-push'; // { accountId, deviceId } while this device has notifications on
+
+    var platform = (function () {
+      var ua = navigator.userAgent;
+      var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var ipad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+      var capable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+      // The browser inside another app (Instagram, Facebook, the Google app…)
+      // has no Add to Home Screen. Real iOS browsers all carry "Safari/".
+      var inApp = ios && !installed && (!/Safari\//.test(ua) || /FBAN|FBAV|Instagram|musical_ly|Bytedance|\bGSA\/|LinkedInApp|Snapchat|Pinterest|MicroMessenger/.test(ua));
+      // Safari's Version/ follows iOS; other browsers carry "OS 16_3".
+      var v = ua.match(/Version\/(\d+)\.(\d+)/) || ua.match(/OS (\d+)_(\d+)/);
+      var iosOld = ios && !!v && (+v[1] < 16 || (+v[1] === 16 && +v[2] < 4));
+      var browser = /CriOS/.test(ua) ? 'chrome-ios' : /FxiOS/.test(ua) ? 'firefox-ios' : /EdgiOS/.test(ua) ? 'edge-ios'
+        : /SamsungBrowser/.test(ua) ? 'samsung' : /Firefox\//.test(ua) ? 'firefox'
+        : /Chrome\/|Chromium/.test(ua) ? 'chrome' : /Safari\//.test(ua) ? 'safari' : 'other';
+      return { ios: ios, ipad: ipad, android: /Android/.test(ua), installed: installed, capable: capable,
+        inApp: inApp, iosOld: iosOld, browser: browser };
+    })();
+    function deviceWord() { return platform.ipad ? 'iPad' : (platform.ios || platform.android) ? 'phone' : 'computer'; }
+
+    // What this browser can do, before asking anything:
+    //   'ready'   notifications work here in a tap
+    //   'denied'  notifications are blocked for this site
+    //   'ios'     iPhone/iPad not on the Home Screen (or too old, or switched off)
+    //   'inapp'   iPhone/iPad inside another app's browser
+    //   'none'    no notifications here (an Android app's browser, an old browser)
+    var pushState = 'none';
+    var pushChecked = null;
+    function checkPush() {
+      if (pushChecked) return pushChecked;
+      if (!platform.capable) {
+        pushState = platform.ios ? (platform.inApp ? 'inapp' : 'ios') : 'none';
+        pushChecked = Promise.resolve(pushState);
+      } else {
+        pushChecked = navigator.serviceWorker.register('/sw.js').then(function () {
+          pushState = Notification.permission === 'denied' ? 'denied' : 'ready';
+          return pushState;
+        }, function () { pushState = 'none'; return pushState; });
+      }
+      return pushChecked;
+    }
+
+    function keyBytes(b64u) {
+      var b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      return Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+    }
+    function sameKey(buf, bytes) {
+      if (!buf) return true;
+      var a = new Uint8Array(buf);
+      if (a.length !== bytes.length) return false;
+      for (var i = 0; i < a.length; i++) if (a[i] !== bytes[i]) return false;
+      return true;
+    }
+    var pushKey = null;
+
+    // Asks for permission if needed and returns this browser's subscription
+    // as JSON, or { denied: true } / { dismissed: true }. Call it straight
+    // from a tap: Safari only asks inside one.
+    function pushSubscription() {
+      return new Promise(function (resolve) {
+        var p = Notification.requestPermission(resolve);
+        if (p && p.then) p.then(resolve);
+      }).then(function (perm) {
+        if (perm === 'denied') return { denied: true };
+        if (perm !== 'granted') return { dismissed: true };
+        var reg;
+        return navigator.serviceWorker.register('/sw.js')
+          .then(function () { return navigator.serviceWorker.ready; })
+          .then(function (r) { reg = r; return pushKey || api('/public/push-key').then(function (d) { return (pushKey = d.publicKey); }); })
+          .then(function (key) {
+            var bytes = keyBytes(key);
+            return reg.pushManager.getSubscription().then(function (sub) {
+              // Made with another key (the hub's key changed): start over.
+              if (sub && !sameKey(sub.options && sub.options.applicationServerKey, bytes)) {
+                return sub.unsubscribe().catch(function () {}).then(function () { return null; });
+              }
+              return sub;
+            }).then(function (sub) {
+              return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+            });
+          })
+          .then(function (sub) { return { subscription: sub.toJSON() }; });
+      });
+    }
+
+    function currentEndpoint() {
+      if (!platform.capable) return Promise.resolve(null);
+      return navigator.serviceWorker.getRegistration('/').then(function (reg) {
+        return reg ? reg.pushManager.getSubscription() : null;
+      }).then(function (sub) { return sub ? sub.endpoint : null; }, function () { return null; });
+    }
+
+    // Notifications on for this device: the hub adds the subscription to this
+    // account, or to a new one (no email or number needed).
+    function turnOnPush(extra) {
+      return pushSubscription().then(function (got) {
+        if (!got.subscription) return got;
+        var a = account();
+        var body = { subscription: got.subscription, accountId: a && a.accountId, xid: myXid() };
+        for (var k in extra) body[k] = extra[k];
+        return api('/public/push', body).then(function (d) {
+          lsSet(LS_PUSH, { accountId: d.accountId, deviceId: d.deviceId });
+          return { account: d };
+        });
+      });
+    }
+
+    function turnOffPush() {
+      var a = account();
+      return currentEndpoint().then(function (endpoint) {
+        var told = (a && endpoint)
+          ? api('/public/push-remove', { accountId: a.accountId, endpoint: endpoint }).then(function (d) {
+              var cur = account();
+              if (cur && cur.accountId === d.accountId) { cur.devices = d.devices; lsSet(LS_ACCOUNT, cur); }
+            }, function () {})
+          : Promise.resolve();
+        return told.then(function () {
+          return navigator.serviceWorker.getRegistration('/').then(function (reg) {
+            return reg && reg.pushManager.getSubscription();
+          }).then(function (sub) { if (sub) return sub.unsubscribe(); }).catch(function () {});
+        });
+      }).then(function () { lsSet(LS_PUSH, null); });
+    }
+
+    function pushIsOn() {
+      var f = lsGet(LS_PUSH, null), a = account();
+      return !!(f && a && f.accountId === a.accountId && pushState === 'ready' && Notification.permission === 'granted');
+    }
+
+    function steps(list) {
+      return '<ol>' + list.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>';
+    }
+    function copyLinkButton() {
+      return '<p style="margin-top:0.4rem"><button type="button" class="linkish" data-copy-link>Copy this page&rsquo;s link</button></p>';
+    }
+
+    // How to allow notifications again after "Block", for this browser.
+    function blockedHelp() {
+      var again = 'Then tap <b>Turn on notifications</b> again.';
+      if (platform.ios) return steps(['Settings &rarr; Notifications &rarr; <b>{{jsh:shortName}}</b> &rarr; switch <b>Allow Notifications</b> on.', 'Close {{jsh:shortName}} and open it again. ' + again]);
+      if (platform.android && platform.browser === 'samsung') return steps(['Menu (three lines) &rarr; <b>Settings</b> &rarr; <b>Sites and downloads</b> &rarr; <b>Notifications</b>.', 'Find ' + location.host + ' and switch it on.', again]);
+      if (platform.android && platform.browser === 'firefox') return steps(['Tap the lock at the left of the address bar.', 'Set <b>Notification</b> to <b>Allowed</b>.', again]);
+      if (platform.android) return steps(['Tap the icon at the left of the address bar.', 'Tap <b>Permissions</b> &rarr; <b>Notifications</b> and choose <b>Allow</b>. No such row? Tap <b>Reset permissions</b> and reload.', again]);
+      if (platform.browser === 'firefox') return steps(['Click the icon at the left of the address bar.', 'Next to <b>Send notifications</b>, click the &times; beside &ldquo;Blocked&rdquo;.', 'Reload this page. ' + again]);
+      if (platform.browser === 'safari') return steps(['Safari &rarr; <b>Settings&hellip;</b> &rarr; <b>Websites</b> &rarr; <b>Notifications</b>.', 'Set ' + location.host + ' to <b>Allow</b>.', 'Reload this page. ' + again]);
+      return steps(['Click the icon at the left of the address bar.', 'Switch <b>Notifications</b> on (or open <b>Site settings</b> and choose <b>Allow</b>).', 'Reload this page. ' + again]);
+    }
+
+    // iPhone and iPad: notifications only come to the forum's Home Screen
+    // app, so the steps depend on the iOS version, the browser and whether
+    // the app is already there.
+    function iosHelp() {
+      var d = platform.ipad ? 'iPad' : 'iPhone';
+      if (platform.iosOld) {
+        return '<p>This ' + d + ' needs iOS 16.4 or newer for notifications: Settings &rarr; General &rarr; <b>Software Update</b>. Email works on any phone.</p>';
+      }
+      if (platform.inApp) {
+        return '<p>The browser inside this app can&rsquo;t add pages to the Home Screen, which ' + d + ' needs for notifications. ' +
+          'Tap <b>&hellip;</b> (or the compass) and choose <b>Open in Safari</b>, then open <b>Get updates</b> again.</p>' + copyLinkButton();
+      }
+      if (platform.installed) {
+        return steps(['Settings &rarr; Notifications &rarr; <b>{{jsh:shortName}}</b> &rarr; switch <b>Allow Notifications</b> on.', 'Close {{jsh:shortName}} and open it again.']);
+      }
+      var share = platform.browser === 'chrome-ios' ? 'Tap <b>Share</b> in the address bar at the top (or <b>&hellip;</b> &rarr; <b>Share</b>).'
+        : platform.browser === 'firefox-ios' ? 'Tap the menu (three lines) &rarr; <b>Share</b>.'
+        : platform.browser === 'edge-ios' ? 'Tap <b>&hellip;</b> at the bottom &rarr; <b>Share</b>.'
+        : platform.ipad ? 'Tap <b>Share</b> at the top right (a square with an arrow pointing up).'
+        : 'Tap <b>Share</b> at the bottom of the screen (a square with an arrow pointing up). Only the address bar showing? Tap <b>&hellip;</b> first.';
+      return '<p>On ' + d + ', notifications come to the forum&rsquo;s Home Screen app:</p>' + steps([share,
+        'Scroll down and tap <b>Add to Home Screen</b>. Not in the list? Tap <b>Edit Actions</b> at the bottom.',
+        'Keep <b>Open as Web App</b> on and tap <b>Add</b>.',
+        'Open <b>{{jsh:shortName}}</b> from your Home Screen, tap <b>Get updates</b> &rarr; <b>Turn on notifications</b>, and choose <b>Allow</b>.']) +
+        '<p style="margin-top:0.4rem">Needs iOS 16.4 or newer.' + (account() ? ' You&rsquo;ll be signed in there too.' : '') +
+        ' Email above works on any phone.</p>';
+    }
+
+    // ---------- Account modal ----------
+    var overlay = document.getElementById('acct-overlay');
+
+    function refreshMeButton() {
+      var a = account();
+      var who = a ? (a.name || a.email || a.whatsapp || a.contact || '') : null;
+      document.getElementById('me-label').textContent =
+        a ? (who || 'Updates on') : 'Sign up for updates';
+      document.getElementById('me-dot').textContent =
+        a ? (who ? who.charAt(0).toUpperCase() : '\u2713') : '+';
+      document.getElementById('acct-signout').style.display = a ? '' : 'none';
+      loadMyStats();
+    }
+
+    // Top-right participation stats (signed-in only)
+    function loadMyStats() {
+      var a = account();
+      var el = document.getElementById('my-stats');
+      if (!a) { el.style.display = 'none'; el.classList.remove('show'); return; }
+      api('/public/stats?account=' + encodeURIComponent(a.accountId)).then(function (d) {
+        var first = el.style.display === 'none';
+        el.style.display = 'flex';
+        [['ms-votes', d.votes], ['ms-stmts', d.statements], ['ms-topics', d.topics]].forEach(function (p) {
+          var n = document.getElementById(p[0]);
+          n.setAttribute('data-n', p[1]);
+          if (first) countUp(n); else n.textContent = p[1];
+        });
+        requestAnimationFrame(function () { el.classList.add('show'); });
+      }).catch(function () {});
+    }
+
+    // Optimistic bump so actions feel counted instantly, then reconcile with
+    // the server once its short cache has turned over.
+    var msReconcileTimer = null;
+    function msBump(id) {
+      var n = document.getElementById(id);
+      if (document.getElementById('my-stats').style.display !== 'none') {
+        n.textContent = (parseInt(n.textContent, 10) || 0) + 1;
+      }
+      clearTimeout(msReconcileTimer);
+      msReconcileTimer = setTimeout(loadMyStats, 9000);
+    }
+
+    // ---------- Activity view (Votes / Statements / My topics) ----------
+    var activityData = null;
+    var activityTab = 'votes';
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-activity]'), function (b) {
+      b.addEventListener('click', function () {
+        var tab = b.getAttribute('data-activity');
+        if (!account()) { openActivity(tab); return; } // no view-transition on modal
+        withViewTransition(function () { openActivity(tab); });
+      });
+    });
+    document.getElementById('activity-back').addEventListener('click', function (e) {
+      e.preventDefault();
+      withViewTransition(closeActivity);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.activity-tabs button'), function (b) {
+      b.addEventListener('click', function () {
+        if (b.getAttribute('data-tab') === activityTab) return;
+        activityTab = b.getAttribute('data-tab');
+        withViewTransition(renderActivity);
+      });
+    });
+
+    function openActivity(tab) {
+      var a = account();
+      if (!a) { overlay.classList.add('open'); return; }
+      // Opens in place from anywhere — home OR a topic page — no navigation,
+      // no flash. closeActivity restores whichever mode we came from.
+      document.documentElement.classList.remove('boot-activity', 'boot-topic', 'home-active');
+      document.documentElement.classList.add('activity-active');
+      activityTab = tab || 'votes';
+      document.getElementById('activity-back').textContent = TOPIC_MODE ? '← Back to this topic' : '← Back to conversations';
+      document.getElementById('activity-view').style.display = '';
+      document.getElementById('topics-heading').style.display = 'none';
+      document.getElementById('topics').style.display = 'none';
+      document.getElementById('activity-body').innerHTML = '<p class="muted">Loading&hellip;</p>';
+      renderActivityTabs();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      api('/public/my-activity?account=' + encodeURIComponent(a.accountId)).then(function (d) {
+        activityData = d;
+        renderActivity();
+      }).catch(function () {
+        document.getElementById('activity-body').innerHTML = '<p class="act-empty">Couldn’t load your activity — try again shortly.</p>';
+      });
+    }
+
+    function closeActivity() {
+      document.documentElement.classList.remove('activity-active');
+      var currentTopic = topicsData.find(function(t){return t.zinvite === TOPIC_MODE;});
+      document.title = currentTopic ? currentTopic.topic + ' — {{js:name}}' : '{{js:name}}';
+      if (!TOPIC_MODE) document.documentElement.classList.add('home-active');
+      document.getElementById('activity-view').style.display = 'none';
+      document.getElementById('topics').style.display = '';
+      if (TOPIC_MODE) {
+        // Return to the single-topic view we were on
+        document.getElementById('topics-heading').style.display = 'none';
+        document.getElementById('new-topic').style.display = 'none';
+        document.getElementById('create-card').style.display = 'none';
+        document.getElementById('back-home').style.display = '';
+      } else {
+        document.getElementById('topics-heading').style.display = '';
+        document.getElementById('new-topic').style.display = '';
+        document.getElementById('create-card').style.display = '';
+      }
+    }
+
+    function renderActivityTabs() {
+      document.title = ({ votes: 'Your votes', statements: 'Your statements', topics: 'My topics' }[activityTab] || 'Your activity') + ' — {{js:shortName}}';
+      Array.prototype.forEach.call(document.querySelectorAll('.activity-tabs button'), function (b) {
+        b.classList.toggle('active', b.getAttribute('data-tab') === activityTab);
+        b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === activityTab));
+      });
+      // The create form lives on the "My topics" tab only
+      var onTopics = activityTab === 'topics';
+      document.getElementById('new-topic').style.display = onTopics ? '' : 'none';
+      document.getElementById('create-card').style.display = onTopics ? '' : 'none';
+    }
+
+    function renderActivity() {
+      renderActivityTabs();
+      var body = document.getElementById('activity-body');
+      var d = activityData || { votes: [], statements: [], topics: [] };
+      if (activityTab === 'votes') {
+        document.getElementById('activity-title').textContent = 'Your votes';
+        if (!d.votes.length) { body.innerHTML = '<p class="act-empty">You haven’t voted yet. Pick a topic and weigh in!</p>'; return; }
+        body.innerHTML = d.votes.map(function (v) {
+          return '<div class="act-group"><h3><a href="/' + esc(v.slug || v.zinvite) + '">' + esc(v.topic) + '</a>' +
+            '<span class="count">' + v.count + ' vote' + (v.count === 1 ? '' : 's') + '</span></h3>' +
+            '<div class="act-sub">Tap a choice to change your vote.</div>' +
+            '<div id="actrv-' + v.zinvite + '"><p class="muted" style="font-size:0.85rem">Loading your votes&hellip;</p></div></div>';
+        }).join('');
+        d.votes.forEach(function (v) { loadActivityReview(v.zinvite); });
+      } else if (activityTab === 'statements') {
+        document.getElementById('activity-title').textContent = 'Your statements';
+        var totalStmts = d.statements.reduce(function (n, s) { return n + s.items.length; }, 0);
+        if (!totalStmts) { body.innerHTML = '<p class="act-empty">You haven’t written any statements yet. Add one from any topic.</p>'; return; }
+        body.innerHTML = d.statements.map(function (s) {
+          return '<div class="act-group"><h3><a href="/' + esc(s.slug || s.zinvite) + '">' + esc(s.topic) + '</a>' +
+            '<span class="count">' + s.items.length + ' statement' + (s.items.length === 1 ? '' : 's') + '</span></h3>' +
+            s.items.map(function (c) {
+              var ag = c.total ? Math.round(c.agree / c.total * 100) : 0;
+              var dg = c.total ? Math.round(c.disagree / c.total * 100) : 0;
+              var stats = c.total
+                ? '<div class="act-stmt-stats">' +
+                    '<span class="act-stmt-pct"><b>' + ag + '%</b> agree</span>' +
+                    '<span class="act-stmt-bar"><i style="width:' + ag + '%;background:var(--rz-agree)"></i></span>' +
+                    '<span class="act-stmt-meta">' + dg + '% disagree &middot; ' + c.total + ' vote' + (c.total === 1 ? '' : 's') +
+                    (c.pass ? ' &middot; ' + c.pass + ' pass' : '') + '</span></div>'
+                : '<div class="act-stmt-meta" style="margin-top:0.3rem">No votes yet — it’s live for neighbors to weigh in.</div>';
+              return '<div class="act-stmt"><div class="act-stmt-txt">&ldquo;' + esc(c.txt) + '&rdquo;</div>' + stats + '</div>';
+            }).join('') + '</div>';
+        }).join('');
+      } else {
+        document.getElementById('activity-title').textContent = 'My topics';
+        if (!d.topics.length) { body.innerHTML = '<p class="act-empty">You haven’t created any topics yet. Start one below the list!</p>'; return; }
+        body.innerHTML = d.topics.map(function (t) {
+          var when = new Date(t.created);
+          var right = t.removable
+            ? '<button class="act-remove" data-remove="' + esc(t.zinvite) + '">Remove</button>'
+            : '<div class="act-locked">' + t.othersVotes + ' neighbor vote' + (t.othersVotes === 1 ? '' : 's') + ' &middot; can’t remove</div>';
+          return '<div class="act-group"><div class="act-topic-row"><div><div class="name"><a href="/' + esc(t.slug || t.zinvite) + '">' + esc(t.topic) + '</a></div>' +
+            '<div class="meta">Opened ' + when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + '</div></div>' + right + '</div></div>';
+        }).join('');
+        Array.prototype.forEach.call(body.querySelectorAll('[data-remove]'), function (b) {
+          b.addEventListener('click', function () { removeTopic(b.getAttribute('data-remove')); });
+        });
+      }
+    }
+
+    // Reuse the review-and-change machinery inside the activity votes tab.
+    function loadActivityReview(z) {
+      var el = document.getElementById('actrv-' + z);
+      Promise.all([
+        fetch('/api/v3/participationInit?conversation_id=' + encodeURIComponent(z) + '&xid=' + encodeURIComponent(myXid()))
+          .then(function (r) { if (!r.ok) throw 0; return r.json(); }),
+        fetch('/api/v3/comments?conversation_id=' + encodeURIComponent(z))
+          .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      ]).then(function (res) {
+        var votes = {};
+        (res[0].votes || []).forEach(function (v) { votes[v.tid] = v.vote; });
+        var token = (res[0].auth && res[0].auth.token) || tokens()[z];
+        var comments = Array.isArray(res[1]) ? res[1] : [];
+        actReviews[z] = { votes: votes, comments: comments, token: token };
+        renderActivityReview(z);
+      }).catch(function () {
+        if (el) el.innerHTML = '<p class="muted" style="font-size:0.85rem">Couldn’t load these votes.</p>';
+      });
+    }
+    var actReviews = {};
+    function renderActivityReview(z) {
+      var el = document.getElementById('actrv-' + z);
+      var p = actReviews[z];
+      if (!el || !p) return;
+      var rows = p.comments.filter(function (c) { return p.votes[c.tid] !== undefined; });
+      if (!rows.length) { el.innerHTML = '<p class="muted" style="font-size:0.85rem">No votes here yet.</p>'; return; }
+      el.innerHTML = rows.map(function (c) {
+        var cur = p.votes[c.tid];
+        function b(v, label) {
+          return '<button class="rv-btn' + (cur === v ? ' active-' + v : '') +
+            '" data-acv-z="' + z + '" data-acv-tid="' + c.tid + '" data-acv-v="' + v + '">' + label + '</button>';
+        }
+        return '<div class="rv-row"><div class="rv-txt">' + esc(c.txt) + '</div>' +
+          '<div class="rv-btns">' + b(-1, '&#x1f44d;') + b(1, '&#x1f44e;') + b(0, 'Pass') + '</div></div>';
+      }).join('');
+      Array.prototype.forEach.call(el.querySelectorAll('[data-acv-tid]'), function (btn) {
+        btn.addEventListener('click', function () {
+          activityChangeVote(z, parseInt(btn.getAttribute('data-acv-tid'), 10), parseInt(btn.getAttribute('data-acv-v'), 10));
+        });
+      });
+    }
+    function activityChangeVote(z, tid, v) {
+      var p = actReviews[z];
+      if (!p || p.votes[tid] === v) return;
+      fetch('/api/v3/votes', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + p.token },
+        body: JSON.stringify({ conversation_id: z, tid: tid, vote: v })
+      }).then(function (r) { if (!r.ok) throw 0; p.votes[tid] = v; renderActivityReview(z); toast('Vote updated.'); })
+        .catch(function () { toast('That change didn’t go through — try again.'); });
+    }
+
+    function removeTopic(z) {
+      if (!confirm('Remove this topic? It will be taken down from the forum.')) return;
+      var a = account();
+      api('/public/topic-remove', { accountId: a.accountId, zinvite: z }).then(function () {
+        activityData.topics = activityData.topics.filter(function (t) { return t.zinvite !== z; });
+        renderActivity();
+        var tn = document.getElementById('ms-topics');
+        tn.textContent = Math.max(0, (parseInt(tn.textContent, 10) || 0) - 1);
+        screenNote('&#x1f5d1;&#xfe0f; <b>Topic removed.</b>', 'success', 3000);
+        loadTopics();
+      }).catch(function (err) { toast(err.message); });
+    }
+
+    function openAccountModal() {
+      var a = account();
+      var pendingClaim = !a && lsGet(LS_CLAIM, null);
+      if (pendingClaim) { showVerifyUI(pendingClaim.channels || pendingClaim.channel); startClaimPoll(); }
+      document.getElementById('acct-notice').className = 'notice';
+      document.getElementById('a-name').value = a ? a.name || '' : '';
+      contactVals.email = a ? a.email || (a.channel === 'email' ? a.contact : '') || '' : '';
+      document.getElementById('a-alltopics').checked = !!(a && a.allTopics);
+      // Signed out, or only this device so far: offer the way back in.
+      document.getElementById('signin-line').hidden = !!(a && (a.email || a.whatsapp));
+      document.getElementById('admin-line').hidden = !(a && a.admin);
+      setupChannels();
+      if (!a && siteSettings.signups === false) {
+        var n = document.getElementById('acct-notice');
+        n.className = 'notice error';
+        n.textContent = 'New sign-ups are paused right now. Please check back soon.';
+        document.getElementById('acct-save').disabled = true;
+      } else {
+        document.getElementById('acct-save').disabled = false;
+        // Paused on the admin page: sign-ups still work, so say when they'll hear.
+        if (siteSettings.updates === false) {
+          var info = document.getElementById('acct-notice');
+          info.className = 'notice info';
+          info.textContent = 'Updates are paused right now. You’ll start hearing about new statements once they’re back on.';
+        }
+      }
+      hideNote(); // a note left over would sit on top of the box
+      overlay.classList.add('open');
+      // First open before the browser's push support is known: redo it then.
+      checkPush().then(function () { if (overlay.classList.contains('open')) setupChannels(); });
+    }
+    document.getElementById('me-btn').addEventListener('click', openAccountModal);
+    document.getElementById('acct-cancel').addEventListener('click', function () {
+      overlay.classList.remove('open');
+    });
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) overlay.classList.remove('open');
+    });
+    document.getElementById('acct-signout').addEventListener('click', function () {
+      // Signing out of this device also stops its notifications.
+      var done = function () {
+        localStorage.removeItem(LS_ACCOUNT);
+        // The cookie too, or the next visit signs this browser back in.
+        api('/public/signout', {}).catch(function () {});
+        refreshMeButton();
+        overlay.classList.remove('open');
+        loadTopics();
+        toast('Signed out on this device.');
+      };
+      if (lsGet(LS_PUSH, null)) turnOffPush().then(done, done); else done();
+    });
+
+    // How updates arrive: notifications on this device up front wherever they
+    // take one tap (Android, computers, the iPhone Home Screen app); email up
+    // front elsewhere, with the iPhone Home Screen route under "Advanced". A ✓
+    // lights up on each channel that is on. With phone notifications off on
+    // the admin page, only email is offered (a device already on still shows,
+    // so it can be turned off).
+    var contactVals = { email: '' };
+    var shownChannel = 'email';
+
+    function setupChannels() {
+      var a = account();
+      var offered = siteSettings.push !== false;
+      var oneTap = (offered || pushIsOn()) && (pushState === 'ready' || pushState === 'denied');
+      document.getElementById('via-row').hidden = !oneTap;
+      document.getElementById('seg-push-name').textContent = 'This ' + deviceWord();
+      var adv = '';
+      if (offered && (pushState === 'ios' || pushState === 'inapp')) adv = iosHelp();
+      else if (offered && pushState === 'none' && platform.android) {
+        adv = '<p>To get notifications on this phone, open this page in Chrome: tap <b>&#8942;</b> and choose <b>Open in Chrome</b> (or <b>Open in browser</b>).</p>' + copyLinkButton();
+      }
+      var details = document.getElementById('push-adv');
+      details.hidden = !adv;
+      details.open = false;
+      document.getElementById('push-adv-title').textContent = 'Advanced: notifications on this ' + (platform.ios ? (platform.ipad ? 'iPad' : 'iPhone') : 'phone');
+      document.getElementById('push-adv-body').innerHTML = adv;
+      var pick = oneTap && (pushIsOn() || !a || !a.email) ? 'push' : 'email';
+      Array.prototype.forEach.call(document.getElementsByName('a-channel'), function (r) { r.checked = r.value === pick; });
+      syncChannelUI();
+    }
+
+    function refreshSegChecks() {
+      document.getElementById('seg-email').classList.toggle('has-val', !!contactVals.email.trim());
+      document.getElementById('seg-push').classList.toggle('has-val', pushIsOn());
+    }
+
+    // Render-only: reflects the checked channel + the banked email. Banking
+    // the in-progress edit happens ONLY on a real channel switch — never
+    // here, or programmatic prefill gets clobbered by stale field contents.
+    function syncChannelUI() {
+      var push = !document.getElementById('via-row').hidden &&
+        document.querySelector('input[name="a-channel"]:checked').value === 'push';
+      shownChannel = push ? 'push' : 'email';
+      document.getElementById('push-pane').hidden = !push;
+      document.getElementById('email-pane').hidden = push;
+      document.getElementById('a-contact').value = contactVals.email;
+      var on = pushIsOn();
+      var note = document.getElementById('push-note');
+      var help = document.getElementById('push-help');
+      if (pushState === 'denied') {
+        note.innerHTML = 'Notifications are blocked for this site in this browser. To allow them:';
+        help.innerHTML = blockedHelp();
+      } else if (on) {
+        note.innerHTML = '<span class="push-on">&#x2713; <b>Notifications are on for this ' + deviceWord() + '.</b></span> ' +
+          '<button type="button" class="linkish" id="push-off">Turn off</button>';
+        help.innerHTML = '';
+      } else {
+        note.innerHTML = 'A notification on this ' + deviceWord() + ' when there&rsquo;s something new to vote on. No email or phone number needed.';
+        help.innerHTML = '';
+      }
+      document.getElementById('acct-save').textContent = push && !on && pushState === 'ready' ? 'Turn on notifications' : 'Save';
+      refreshSegChecks();
+    }
+    Array.prototype.forEach.call(document.getElementsByName('a-channel'), function (r) {
+      r.addEventListener('change', function () {
+        // Bank the email being edited, THEN switch the view.
+        if (shownChannel === 'email') contactVals.email = document.getElementById('a-contact').value;
+        syncChannelUI();
+      });
+    });
+    document.getElementById('a-contact').addEventListener('input', function () {
+      contactVals.email = this.value;
+      refreshSegChecks();
+    });
+
+    document.getElementById('acct-form').addEventListener('click', function (e) {
+      if (e.target.id === 'push-off') {
+        turnOffPush().then(function () {
+          syncChannelUI();
+          screenNote('&#x1f515; Notifications are off on this ' + deviceWord() + '.', '', 3500);
+        });
+      } else if (e.target.hasAttribute('data-copy-link')) {
+        var url = location.href.split('#')[0];
+        (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
+          .then(function () { toast('Link copied.'); }, function () { window.prompt('Copy this link:', url); });
+      }
+    });
+
+    // iPhone: the Home Screen app starts with storage of its own. Put a
+    // one-time code in this page's address before it is added, so the app
+    // opens signed in to this account.
+    document.getElementById('push-adv').addEventListener('toggle', function () {
+      var a = account();
+      if (!this.open || !a || pushState !== 'ios' || platform.installed || platform.iosOld) return;
+      if (new URLSearchParams(location.search).get('device')) return;
+      api('/public/device-code', { accountId: a.accountId }).then(function (d) {
+        var u = new URL(location.href);
+        u.searchParams.set('device', d.code);
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      }).catch(function () {});
+    });
+
+    // Reconcile this browser's voting identity with the account's.
+    // Durability rules: a synthetic server identity (email:*) never replaces
+    // this browser's real one — instead the browser claims the account; a
+    // real server identity (another device's, or a phone anchor) is adopted.
+    function syncXid(d) {
+      var local = lsGet(LS_XID, null);
+      var synthetic = d.xid && d.xid.indexOf('email:') === 0;
+      if (d.xid && !synthetic && d.xid !== local) {
+        lsSet(LS_XID, d.xid);
+        _xidCache = d.xid;
+        // The old identity's session tokens point at the wrong participant —
+        // drop them so every page re-establishes as the corrected identity.
+        lsSet(LS_TOKENS, {});
+        try {
+          for (var i = localStorage.length - 1; i >= 0; i--) {
+            var k = localStorage.key(i);
+            if (k && k.indexOf('participant_token_') === 0) localStorage.removeItem(k);
+          }
+        } catch (e) {}
+        loadTopics();
+        return;
+      }
+      if ((!d.xid || synthetic) && local && /^web:/.test(local) && d.accountId) {
+        api('/public/account-xid', { accountId: d.accountId, xid: local })
+          .catch(function () {});
+      }
+    }
+
+    // ---------- Signup verification (email clickthrough link) ----
+    var LS_CLAIM = '{{js:storagePrefix}}-claim';
+    var claimTimer = null;
+
+    function storeAccount(d) {
+      lsSet(LS_ACCOUNT, {
+        accountId: d.accountId,
+        name: d.name,
+        channel: d.channel,
+        contact: d.contact,
+        email: d.email || null,
+        whatsapp: d.whatsapp || null,
+        allTopics: d.allTopics,
+        subs: d.subs || [],
+        devices: d.devices || [],
+        admin: !!d.admin
+      });
+      // This device's notifications moved with it (accounts merged on an
+      // email confirmation): keep them marked as on.
+      var f = lsGet(LS_PUSH, null);
+      if (f && f.accountId !== d.accountId && (d.devices || []).some(function (x) { return x.id === f.deviceId; })) {
+        lsSet(LS_PUSH, { accountId: d.accountId, deviceId: f.deviceId });
+      }
+      syncXid(d);
+    }
+
+    function adoptAccount(d, noteHtml) {
+      storeAccount(d);
+      lsSet(LS_CLAIM, null);
+      stopClaimPoll();
+      hideVerifyUI();
+      refreshMeButton();
+      overlay.classList.remove('open');
+      screenNote(noteHtml || '&#x2705; <b>Successfully subscribed!</b> Updates will reach you there.', 'success', 4500);
+      loadTopics();
+    }
+
+    function showVerifyUI(channels) {
+      var list = Array.isArray(channels) ? channels : [channels];
+      var both = list.length > 1;
+      document.getElementById('acct-verify').style.display = '';
+      document.getElementById('verify-msg').innerHTML = both
+        ? '&#x1f4e7; Almost done &mdash; we sent confirmation links. Tap each to activate that channel; this window finishes after the first one.'
+        : '&#x1f4e7; Almost done &mdash; we emailed you a confirmation link. Click it, and this window will finish on its own.';
+    }
+    function hideVerifyUI() {
+      document.getElementById('acct-verify').style.display = 'none';
+    }
+
+    function stopClaimPoll() {
+      if (claimTimer) { clearInterval(claimTimer); claimTimer = null; }
+    }
+    function startClaimPoll() {
+      stopClaimPoll();
+      var c = lsGet(LS_CLAIM, null);
+      if (!c || !c.claimId) return;
+      claimTimer = setInterval(function () {
+        api('/public/claim?claim=' + encodeURIComponent(c.claimId))
+          .then(function (d) {
+            if (d.pending) return;
+            if (d.foreign) {
+              // Verified, but this browser isn't provably that person. If the
+              // link was tapped on THIS device, the cookie signs us in.
+              lsSet(LS_CLAIM, null);
+              stopClaimPoll();
+              hideVerifyUI();
+              api('/public/me').then(function (me) {
+                adoptAccount(me, welcomeNote(me));
+              }).catch(function () {
+                screenNote('&#x2705; Confirmed. To sign in on this device, open the confirmation link here — or from any device you want signed in.', 'success', 7000);
+              });
+              return;
+            }
+            adoptAccount(d, d.restored ? welcomeNote(d) : undefined);
+          })
+          .catch(function () {
+            // claim expired or consumed elsewhere — stop quietly
+            lsSet(LS_CLAIM, null);
+            stopClaimPoll();
+          });
+      }, 4000);
+    }
+
+    function formError(msg) {
+      var notice = document.getElementById('acct-notice');
+      notice.className = 'notice error';
+      notice.textContent = msg;
+    }
+
+    // Name, email and "every new topic" through the account endpoint. A new
+    // or changed email waits for its confirmation link; everything else
+    // saves at once.
+    function saveAccount(savedNote) {
+      var payload = {
+        previousAccountId: (account() || {}).accountId,
+        name: document.getElementById('a-name').value,
+        email: contactVals.email.trim(),
+        allTopics: document.getElementById('a-alltopics').checked,
+        xid: myXid(), // ties this browser's votes to the account identity
+        website: document.getElementById('a-website').value
+      };
+      return api('/public/account', payload).then(function (d) {
+        if (d.pending) {
+          lsSet(LS_CLAIM, { claimId: d.claimId, channels: d.channels || [d.channel], ts: Date.now() });
+          overlay.classList.remove('open');
+          screenNote(d.updated
+            ? (savedNote || '&#x2705; <b>Saved.</b>') + ' One more step for your email — tap the link we sent to your inbox.'
+            : '&#x2709;&#xfe0f; <b>One more step</b> — we sent a confirmation link to your inbox. Tap it to finish subscribing.', '', 7000);
+          startClaimPoll();
+          return;
+        }
+        adoptAccount(d, savedNote || '&#x2705; <b>Saved.</b>'); // change-aware save: nothing new to confirm
+      }).catch(function (err) { formError(err.message); });
+    }
+
+    document.getElementById('acct-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      document.getElementById('acct-notice').className = 'notice';
+      if (shownChannel === 'email') contactVals.email = document.getElementById('a-contact').value; // bank current edit
+      var a = account();
+      var name = document.getElementById('a-name').value;
+      var allTopics = document.getElementById('a-alltopics').checked;
+      var email = contactVals.email.trim();
+
+      if (shownChannel === 'push' && pushState === 'ready' && !pushIsOn()) {
+        // Straight from the tap: Safari only asks for permission inside one.
+        var btn = document.getElementById('acct-save');
+        btn.disabled = true;
+        turnOnPush({ name: name, allTopics: allTopics, website: document.getElementById('a-website').value }).then(function (r) {
+          btn.disabled = false;
+          if (r.denied) { pushState = 'denied'; syncChannelUI(); return; }
+          if (r.dismissed) return formError('Nothing changed — tap Turn on notifications again and choose Allow.');
+          var on = '&#x1f514; <b>Notifications are on.</b> The first one is on its way to this ' + deviceWord() + '.';
+          storeAccount(r.account);
+          // Signed in already, or an email typed in too: save those as well.
+          var d = r.account;
+          if ((email && email !== (d.email || '')) || (!r.account.created && (name.trim() !== (d.name || '') || allTopics !== !!d.allTopics))) {
+            return saveAccount(on);
+          }
+          adoptAccount(d, on);
+        }).catch(function (err) {
+          btn.disabled = false;
+          formError(err.message || 'Couldn’t turn on notifications here. Try email instead.');
+        });
+        return;
+      }
+
+      var reachable = email || pushIsOn() || (a && (a.devices || []).length);
+      if (!reachable) {
+        return formError(document.getElementById('via-row').hidden
+          ? 'Enter an email address.'
+          : 'Turn on notifications for this ' + deviceWord() + ', or enter an email address.');
+      }
+      saveAccount();
+    });
+
+    // Open the modal, resolve when an account exists (or reject on cancel)
+    function requireAccount() {
+      return new Promise(function (resolve, reject) {
+        if (account()) return resolve(account());
+        openAccountModal();
+        var iv = setInterval(function () {
+          if (account()) { clearInterval(iv); resolve(account()); }
+          // Signing in (from the account box) still counts as on the way.
+          else if (!overlay.classList.contains('open') && !signinOverlay.classList.contains('open')) { clearInterval(iv); reject(new Error('cancelled')); }
+        }, 300);
+      });
+    }
+
+    // ---------- Signing back in (emailed link or code) ----------
+    // The email has a link (opens here with ?signin=, one tap finishes) and a
+    // code for the page that asked — a phone's mail app may open links in a
+    // browser of its own. This browser's own account goes along as
+    // previousAccountId: if it is only this device, it folds into the one
+    // signing in.
+    var signinOverlay = document.getElementById('signin-overlay');
+    var signinReq = null;   // request id, while waiting for the code
+    var signinToken = null; // from an emailed link opened here
+
+    function welcomeNote(d) {
+      if (d.isNew) return '&#x2705; <b>You’re signed in' + (d.email ? ' as ' + esc(d.email) : '') + '.</b> Follow a topic to hear when it gets new statements.';
+      var n = (d.subs || []).length;
+      return '&#x1f44b; <b>Welcome back' + (d.name ? ', ' + esc(d.name) : '') + '!</b> Your account is restored' +
+        (n ? ' &mdash; following ' + n + ' topic' + (n === 1 ? '' : 's') : '') + '.';
+    }
+    function signinNotice(msg) {
+      var n = document.getElementById('signin-notice');
+      n.className = msg ? 'notice error' : 'notice';
+      n.textContent = msg || '';
+    }
+    function signinStep(step) {
+      document.getElementById('signin-title').textContent = step === 'link' ? 'Welcome back' : 'Sign in';
+      document.getElementById('signin-sub').textContent =
+        step === 'link' ? 'Tap Sign in to finish signing in on this ' + deviceWord() + '.'
+        : step === 'code' ? 'We emailed a sign-in link and a code to ' + document.getElementById('si-email').value.trim() + '. Tap the link, or type the code here.'
+        : 'Enter your email and we’ll send a sign-in link and a code. New here? This sets up your account — no password, ever.';
+      document.getElementById('signin-step-email').hidden = step !== 'email';
+      document.getElementById('signin-step-code').hidden = step !== 'code';
+      document.getElementById('si-again').style.display = step === 'code' ? '' : 'none';
+      document.getElementById('si-submit').textContent = step === 'email' ? 'Email me a link' : 'Sign in';
+    }
+    function openSignin(email) {
+      overlay.classList.remove('open');
+      signinReq = null;
+      signinToken = null;
+      signinNotice('');
+      document.getElementById('si-email').value = email || '';
+      document.getElementById('si-code').value = '';
+      signinStep('email');
+      hideNote();
+      signinOverlay.classList.add('open');
+    }
+    document.getElementById('signin-open').addEventListener('click', function () {
+      openSignin(contactVals.email.trim());
+    });
+    document.getElementById('si-again').addEventListener('click', function () {
+      openSignin(document.getElementById('si-email').value);
+    });
+    document.getElementById('si-cancel').addEventListener('click', function () {
+      signinOverlay.classList.remove('open');
+    });
+    signinOverlay.addEventListener('click', function (e) {
+      if (e.target === signinOverlay) signinOverlay.classList.remove('open');
+    });
+
+    document.getElementById('signin-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      signinNotice('');
+      var btn = document.getElementById('si-submit');
+      var prev = (account() || {}).accountId;
+      if (!signinToken && !signinReq) {
+        var email = document.getElementById('si-email').value.trim();
+        if (!email) return signinNotice('Enter the email you signed up with.');
+        btn.disabled = true;
+        api('/public/signin', { email: email }).then(function (d) {
+          btn.disabled = false;
+          signinReq = d.id;
+          signinStep('code');
+          document.getElementById('si-code').focus();
+        }).catch(function (err) { btn.disabled = false; signinNotice(err.message); });
+        return;
+      }
+      btn.disabled = true;
+      api('/public/signin-complete', signinToken
+        ? { token: signinToken, previousAccountId: prev, xid: myXid() }
+        : { id: signinReq, code: document.getElementById('si-code').value, previousAccountId: prev, xid: myXid() }
+      ).then(function (d) {
+        btn.disabled = false;
+        signinOverlay.classList.remove('open');
+        signinReq = null;
+        signinToken = null;
+        adoptAccount(d, welcomeNote(d));
+      }).catch(function (err) {
+        btn.disabled = false;
+        // A used or expired link, or too many wrong codes: start over.
+        if (err.status === 410 || err.status === 429) { signinReq = null; signinToken = null; signinStep('email'); }
+        signinNotice(err.message);
+      });
+    });
+
+    // Signed in from the emailed link in another tab of this browser.
+    window.addEventListener('storage', function (e) {
+      if (e.key !== LS_ACCOUNT || !signinOverlay.classList.contains('open')) return;
+      var a = account();
+      if (!a || !(a.email || a.whatsapp)) return;
+      signinOverlay.classList.remove('open');
+      refreshMeButton();
+      loadTopics();
+      screenNote('&#x2705; <b>You’re signed in' + (a.name ? ', ' + esc(a.name) : '') + '.</b>', 'success', 4500);
+    });
+
+    // ---------- Topics ----------
+    var topicsData = [];
+    var openPanels = {}; // zinvite -> voting session { token, current, voted, total }
+
+    function statLine(t) {
+      return '<div class="topic-stats">' +
+        '<span><b>' + (t.statement_count || 0) + '</b> statement' + (t.statement_count === 1 ? '' : 's') + '</span>' +
+        '<span><b>' + (t.followers || 0) + '</b> following</span>' +
+        '</div>';
+    }
+
+
+    var homeSearch = '', homeFollowing = false;
+    document.getElementById('home-topic-search').addEventListener('input', function () {
+      homeSearch = this.value.trim().toLowerCase(); renderTopics();
+    });
+    document.getElementById('home-follow-filter').addEventListener('click', function () {
+      homeFollowing = !homeFollowing; this.setAttribute('aria-pressed', String(homeFollowing)); renderTopics();
+    });
+    function renderTopics() {
+      var el = document.getElementById('topics');
+      if (!topicsData.length) {
+        el.innerHTML = '<p class="muted">No open topics right now — start one below!</p>';
+        return;
+      }
+      var keys = creatorKeys();
+      var a = account();
+      var mySubs = (a && a.subs) || [];
+      var visible = TOPIC_MODE
+        ? topicsData.filter(function (t) { return t.zinvite === TOPIC_MODE; })
+        : topicsData.slice();
+      if (!TOPIC_MODE && sortMode === 'recent') {
+        visible.sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+      }
+
+
+      if (!TOPIC_MODE && !topicModePath) {
+        visible = visible.filter(function (t) {
+          return (!homeSearch || (t.topic + ' ' + (t.description || '')).toLowerCase().includes(homeSearch)) &&
+            (!homeFollowing || mySubs.indexOf(t.zinvite) !== -1);
+        });
+        document.getElementById('home-search-status').textContent = visible.length + ' conversation' + (visible.length === 1 ? '' : 's') + ' found.';
+        if (!visible.length) {
+          el.innerHTML = '<div class="home-empty">' + (homeFollowing ? 'No followed conversations match. Follow a topic to keep it close.' : 'No conversations match your search. Try another word, or start a topic below.') + '<button type="button" class="home-clear">Show all conversations</button></div>';
+          el.querySelector('.home-clear').onclick = function () {
+            homeSearch = ''; homeFollowing = false;
+            document.getElementById('home-topic-search').value = '';
+            document.getElementById('home-follow-filter').setAttribute('aria-pressed', 'false');
+            renderTopics();
+            document.getElementById('home-topic-search').focus();
+          };
+          return;
+        }
+      }
+      el.innerHTML = visible.map(function (t) {
+        var mine = !!keys[t.zinvite];
+        var following = mySubs.indexOf(t.zinvite) !== -1;
+        var open = !!openPanels[t.zinvite];
+        var expanded = open || !!openResults[t.zinvite];
+        return '<div class="card' + (expanded ? ' expanded' : '') + (open && openResults[t.zinvite] ? ' both-panels' : '') + '" id="card-' + esc(t.zinvite) + '">' +
+          '<div class="topic-head">' +
+            '<div>' +
+              (TOPIC_MODE ? '<h1 class="topic-title">' : '<div class="topic-title">') +
+                (TOPIC_MODE ? esc(t.topic) : '<a href="/' + esc(t.slug || t.zinvite) + '">' + esc(t.topic) + '</a>') +
+                (mine ? ' <span class="pill">yours</span>' : '') + (TOPIC_MODE ? '</h1>' : '</div>') +
+              (t.description ? '<div class="topic-desc">' + esc(t.description) + '</div>' : '') +
+              statLine(t) +
+            '</div>' +
+            (TOPIC_MODE ? '' : '<a class="topic-open" href="/' + esc(t.slug || t.zinvite) + '" title="Open this topic\'s page" aria-label="Open topic page">' +
+              '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3.5 10.5 L10.5 3.5 M5 3.5 H10.5 V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>') +
+          '</div>' +
+          '<div class="topic-actions">' +
+            '<button aria-expanded="' + open + '" aria-controls="vp-' + esc(t.zinvite) + '" class="btn btn-primary" data-vote="' + esc(t.zinvite) + '">' + (open ? 'Hide voting' : 'Vote') + '</button>' +
+            (t.results === false ? '' :
+              '<button aria-expanded="' + !!openResults[t.zinvite] + '" aria-controls="rp-' + esc(t.zinvite) + '" class="btn btn-outline' + (openResults[t.zinvite] ? ' following' : '') + '" data-results="' + esc(t.zinvite) + '">' +
+              (openResults[t.zinvite] ? 'Hide results' : 'Results') + '</button>') +
+            '<button class="btn btn-outline' + (following ? ' following' : '') + '" data-follow="' + esc(t.zinvite) + '">' +
+              (following ? '&#x2713; Following' : 'Follow') + '</button>' +
+            (mine ? '<button class="btn btn-quiet" data-close="' + esc(t.zinvite) + '">Close topic</button>' : '') +
+          '</div>' +
+          '<div class="vote-panel" id="vp-' + esc(t.zinvite) + '" style="display:' + (open ? 'block' : 'none') + '"></div>' +
+          '<div class="results-panel" id="rp-' + esc(t.zinvite) + '"></div>' +
+        '</div>';
+      }).join('');
+
+      el.querySelectorAll('[data-results]').forEach(function (b) {
+        b.addEventListener('click', function () { toggleResults(b.getAttribute('data-results')); });
+      });
+
+      el.querySelectorAll('[data-vote]').forEach(function (b) {
+        b.addEventListener('click', function () { toggleVote(b.getAttribute('data-vote')); });
+      });
+      el.querySelectorAll('[data-follow]').forEach(function (b) {
+        b.addEventListener('click', function () { toggleFollow(b.getAttribute('data-follow')); });
+      });
+      el.querySelectorAll('[data-close]').forEach(function (b) {
+        b.addEventListener('click', function () { closeTopic(b.getAttribute('data-close')); });
+      });
+
+      // Re-render any open vote panels
+      Object.keys(openPanels).forEach(function (z) { drawVotePanel(z); });
+      // Re-render any open results panels
+      Object.keys(openResults).forEach(function (z) { drawResultsPanel(z); });
+    }
+
+    // Topic mode: /<slug> serves this same page focused on one topic — the
+    // full view IS the landing experience, just zoomed in.
+    var TOPIC_MODE = null;
+    // Mode decided synchronously in <head> before first paint (no flash).
+    var topicModePath = window.__TOPIC_SLUG || '';
+    // On a topic URL, show a calm skeleton immediately (not "Loading topics…")
+    // so the wait reads as "this topic is loading", then content fades in.
+    if (topicModePath) {
+      var tel = document.getElementById('topics');
+      if (tel) tel.innerHTML =
+        '<div class="card skel"><div class="skel-line w60"></div>' +
+        '<div class="skel-line w90"></div><div class="skel-line w80"></div>' +
+        '<div class="skel-row"><div class="skel-pill"></div><div class="skel-pill"></div><div class="skel-pill"></div></div></div>';
+    }
+
+    // Share bar for topic pages — plain links and the clipboard, nothing
+    // third-party loads on this site.
+    var SVG_ICONS = {
+      link: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6.5 9.5 L9.5 6.5 M7 4.5 L8.5 3 a2.5 2.5 0 0 1 3.5 3.5 L10.5 8 M9 11.5 L7.5 13 a2.5 2.5 0 0 1 -3.5 -3.5 L5.5 8"/></svg>',
+      share: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10 V2 M5 4.5 L8 1.5 L11 4.5 M3 8 v5 a1 1 0 0 0 1 1 h8 a1 1 0 0 0 1-1 V8"/></svg>',
+      wa: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.6-6.1c-.3-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.6.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.4 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.1 5 5 0 0 0 1 2.7 11.4 11.4 0 0 0 4.4 3.9 5 5 0 0 0 3 .9 2.6 2.6 0 0 0 1.7-1.2 2.1 2.1 0 0 0 .2-1.2c-.1-.1-.3-.2-.6-.3Z"/></svg>',
+      fb: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 21v-7h2.4l.4-3h-2.8V9.1c0-.9.2-1.5 1.5-1.5h1.4V4.9c-.3 0-1.1-.1-2.1-.1a3.3 3.3 0 0 0-3.6 3.7V11H8.3v3h2.4v7Z"/></svg>',
+      x: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17.7 3H21l-7.4 8.4L22.2 21h-6.8l-5.3-6.4L4 21H.7l7.9-9L.3 3h7l4.8 5.8Zm-1.2 16h1.9L6.6 4.9H4.6Z"/></svg>',
+      nd: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a7.5 7.5 0 0 0-7.3 5.6H3v3.9h2.1A7.5 7.5 0 0 0 12 21a7.5 7.5 0 0 0 7.5-7.5V9a5.9 5.9 0 0 0-11.2-2.6A7.6 7.6 0 0 0 12 3Zm3.9 10.5a3.9 3.9 0 1 1-7.8 0V9.7a2.3 2.3 0 0 1 4.6 0v3.8h3.2Z" opacity="0.9"/></svg>',
+      mail: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M2 4 L8 9 L14 4"/></svg>'
+    };
+
+    function buildShareBar(t, hintMain, hintSub) {
+      var url = location.origin + '/' + (t.slug || t.zinvite);
+      var text = t.topic + ' — add your voice on the {{js:name}}';
+      var bar = document.createElement('div');
+      bar.className = 'share-bar';
+      bar.innerHTML =
+        '<span class="share-hint">' + hintMain +
+          '<small>' + hintSub + '</small></span>' +
+        '<div class="share-btns">' +
+        (navigator.share ? '<button class="share-btn" id="share-native" title="Share…" aria-label="Share">' + SVG_ICONS.share + '</button>' : '') +
+        '<button class="share-btn" id="share-copy" title="Copy link" aria-label="Copy link">' + SVG_ICONS.link + '</button>' +
+        '<a class="share-btn" target="_blank" rel="noopener" title="Share on WhatsApp" aria-label="WhatsApp" href="https://wa.me/?text=' + encodeURIComponent(text + '\n' + url) + '">' + SVG_ICONS.wa + '</a>' +
+        '<a class="share-btn" target="_blank" rel="noopener" title="Share on Facebook" aria-label="Facebook" href="https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url) + '">' + SVG_ICONS.fb + '</a>' +
+        '<a class="share-btn" target="_blank" rel="noopener" title="Share on Nextdoor" aria-label="Nextdoor" href="https://nextdoor.com/sharekit/?body=' + encodeURIComponent(text + ' ' + url) + '">' + SVG_ICONS.nd + '</a>' +
+        '<a class="share-btn" target="_blank" rel="noopener" title="Share on X" aria-label="X" href="https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url) + '">' + SVG_ICONS.x + '</a>' +
+        '<a class="share-btn" title="Share by email" aria-label="Email" href="mailto:?subject=' + encodeURIComponent(t.topic) + '&body=' + encodeURIComponent(text + '\n\n' + url) + '">' + SVG_ICONS.mail + '</a>' +
+        '</div>';
+      var nat = bar.querySelector('#share-native');
+      if (nat) nat.addEventListener('click', function () {
+        navigator.share({ title: t.topic, text: text, url: url }).catch(function () {});
+      });
+      bar.querySelector('#share-copy').addEventListener('click', function () {
+        (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
+          .then(function () { screenNote('&#x1f517; <b>Link copied!</b> Paste it anywhere neighbors gather.', 'success', 3500); })
+          .catch(function () { window.prompt('Copy this link:', url); });
+      });
+      return bar;
+    }
+
+    function renderShareBar(t) {
+      var bar = buildShareBar(t,
+        'Know neighbors with opinions on this?',
+        'Share the topic — anyone can vote in seconds, no account needed.');
+      document.getElementById('topics').insertAdjacentElement('afterend', bar);
+    }
+
+    function enterTopicMode(t) {
+      TOPIC_MODE = t.zinvite;
+      document.documentElement.classList.remove('boot-topic'); // JS owns layout now
+      document.title = t.topic + ' — {{js:name}}';
+      renderShareBar(t);
+      document.getElementById('back-home').style.display = '';
+      document.getElementById('topics-heading').style.display = 'none';
+      document.getElementById('new-topic').style.display = 'none';
+      document.getElementById('create-card').style.display = 'none';
+      // Identity never belongs in a shareable address bar
+      if (location.search) history.replaceState({}, '', location.pathname);
+      document.body.classList.add('topic-mode');
+      // Voting front and center; results stay a click away (or /slug#results)
+      if (!openPanels[t.zinvite]) toggleVote(t.zinvite);
+      if (location.hash === '#results' && !openResults[t.zinvite]) toggleResults(t.zinvite);
+    }
+
+    // Topic sort: server order = engagement; 'recent' = newest first
+    var sortMode = lsGet('{{js:storagePrefix}}-sort', 'engagement');
+    document.getElementById('sort-toggle').addEventListener('click', function () {
+      sortMode = sortMode === 'engagement' ? 'recent' : 'engagement';
+      lsSet('{{js:storagePrefix}}-sort', sortMode);
+      this.innerHTML = (sortMode === 'recent' ? 'sorted by newest' : 'sorted by engagement') + ' &#x21C5;';
+      withViewTransition(renderTopics);
+    });
+    if (sortMode === 'recent') {
+      document.getElementById('sort-toggle').innerHTML = 'sorted by newest &#x21C5;';
+    }
+
+    var rzDeepLinked = false;
+    var activityOpened = false;
+    function loadTopics(attempt) {
+      attempt = attempt || 0;
+      return api('/public/topics').then(function (d) {
+        topicsData = d;
+        if (topicModePath && !TOPIC_MODE) {
+          var tm = d.find(function (t) { return t.slug === topicModePath || t.zinvite === topicModePath; });
+          if (tm) { enterTopicMode(tm); return; }
+          location.replace('{{js:homeUrl}}'); // closed or unknown topic
+          return;
+        }
+        renderTopics();
+        // Deep link: /#results opens the first topic's live results
+        if (!rzDeepLinked && location.hash === '#results' && d.length) {
+          rzDeepLinked = true;
+          if (!openResults[d[0].zinvite]) toggleResults(d[0].zinvite);
+        }
+        // ?view=<tab> — activity view (decided pre-paint via boot-activity)
+        if (!rzDeepLinked && !activityOpened && window.__ACTIVITY_VIEW) {
+          activityOpened = true;
+          history.replaceState({}, '', location.pathname);
+          if (account()) {
+            openActivity(window.__ACTIVITY_VIEW);
+          } else {
+            // Not signed in — drop the boot layout back to the normal home
+            document.documentElement.classList.remove('boot-activity');
+            document.documentElement.classList.add('home-active');
+          }
+        }
+      }).catch(function () {
+        // Transient failures (aborted requests from fast navigation, brief
+        // network blips) shouldn't dead-end the page — retry a couple times,
+        // then offer a one-tap retry instead of forcing a manual refresh.
+        if (attempt < 2) {
+          return new Promise(function (r) { setTimeout(r, 500 * (attempt + 1)); })
+            .then(function () { return loadTopics(attempt + 1); });
+        }
+        var host = document.getElementById('topics');
+        host.innerHTML = '<p class="muted">Couldn&rsquo;t load topics right now. ' +
+          '<button type="button" id="retry-topics" class="btn btn-link" style="padding:0">Try again</button></p>';
+        var rb = document.getElementById('retry-topics');
+        if (rb) rb.addEventListener('click', function () {
+          host.innerHTML = '<p class="muted">Loading&hellip;</p>';
+          loadTopics();
+        });
+      });
+    }
+
+    // ---------- Follow / unfollow ----------
+    // Follow is optimistic: the button flips instantly, the server syncs in
+    // the background. Rapid clicks just move a "desired" target; only one
+    // request runs at a time and it reconciles to your last click, so the
+    // toggles can never race into an inconsistent state.
+    var followDesired = {}; // z -> target boolean
+    var followBusy = {};    // z -> request in flight
+
+    function updateFollowBtn(z) {
+      var a = account();
+      var on = !!(a && (a.subs || []).indexOf(z) !== -1);
+      Array.prototype.forEach.call(document.querySelectorAll('[data-follow="' + z + '"]'), function (b) {
+        b.classList.toggle('following', on);
+        b.innerHTML = on ? '&#x2713; Following' : 'Follow';
+      });
+    }
+
+    function toggleFollow(z) {
+      requireAccount().then(function (a) {
+        var cur = (a.subs || []).indexOf(z) !== -1;
+        var desired = (followDesired[z] !== undefined) ? !followDesired[z] : !cur;
+        followDesired[z] = desired;
+        // Optimistic local state + instant button flip (no full re-render, so
+        // open vote panels stay put)
+        a.subs = (a.subs || []).filter(function (s) { return s !== z; });
+        if (desired) a.subs.push(z);
+        lsSet(LS_ACCOUNT, a);
+        updateFollowBtn(z);
+        flushFollow(z);
+      }).catch(function (err) {
+        if (err.message !== 'cancelled') toast(err.message);
+      });
+    }
+
+    function flushFollow(z) {
+      if (followBusy[z] || followDesired[z] === undefined) return;
+      var a = account();
+      if (!a) return;
+      var target = followDesired[z];
+      followBusy[z] = true;
+      api(target ? '/public/subscribe' : '/public/unsubscribe',
+          { accountId: a.accountId, zinvite: z })
+        .then(function (d) {
+          var acc = account();
+          acc.subs = d.subs || [];
+          lsSet(LS_ACCOUNT, acc);
+        })
+        .catch(function () { /* keep optimistic state; reconcile below */ })
+        .then(function () {
+          followBusy[z] = false;
+          var acc = account();
+          var actual = !!(acc && (acc.subs || []).indexOf(z) !== -1);
+          if (followDesired[z] === actual) {
+            var settled = followDesired[z];
+            delete followDesired[z];
+            updateFollowBtn(z);
+            // refresh follower counts on the cards without disturbing panels
+            api('/public/topics').then(function (t) {
+              topicsData = t;
+              renderTopics();
+            }).catch(function () {});
+          } else {
+            flushFollow(z); // last click differs from server — send again
+          }
+        });
+    }
+
+    // ---------- Live results visualization ----------
+    // Data: /api/v3/comments (tallies) + /api/v3/math/pca2 (opinion groups,
+    // consensus). Forms: diverging stacked bars centered on neutral (agree ↔
+    // disagree, pass at center), stat tiles, and dumbbells for the group
+    // divide. Colors are the validated --rz-* custom properties.
+    var openResults = {}; // z -> { loading, comments, math, timer }
+
+    function toggleResults(z) {
+      if (openResults[z]) {
+        if (openResults[z].timer) clearInterval(openResults[z].timer);
+        delete openResults[z];
+        document.body.classList.remove('results-open');
+        withViewTransition(renderTopics);
+        return;
+      }
+      openResults[z] = { loading: true };
+      openResults[z].timer = setInterval(function () { loadResults(z, true); }, 30000);
+      document.body.classList.add('results-open');
+      withViewTransition(renderTopics);
+      loadResults(z);
+    }
+
+    function loadResults(z, quiet) {
+      var p = openResults[z];
+      if (!p) return;
+      api('/public/results?z=' + encodeURIComponent(z)).then(function (d) {
+        if (!openResults[z]) return;
+        openResults[z].loading = false;
+        openResults[z].comments = d.statements || [];
+        openResults[z].math = d.math;
+        openResults[z].contributors = d.contributors || 0;
+        drawResultsPanel(z);
+      }).catch(function () {
+        if (!openResults[z] || quiet) return;
+        openResults[z].loading = false;
+        drawResultsPanel(z);
+        toast('Couldn’t load results — try again shortly.');
+      });
+    }
+
+    function rzShares(c) {
+      var total = c.total || 0;
+      var a = c.agree || 0, d = c.disagree || 0;
+      var s = Math.max(0, total - a - d);
+      return {
+        total: total, a: a, d: d, s: s,
+        pa: total ? a / total : 0, pd: total ? d / total : 0, ps: total ? s / total : 0
+      };
+    }
+
+    // Diverging stacked bar centered on neutral: disagree grows left, agree
+    // grows right, pass straddles the center axis. Half the bar = 100%.
+    function rzBar(sh, tipText) {
+      var passW = sh.ps * 50;
+      var passL = 50 - passW / 2;
+      var disW = sh.pd * 50;
+      var agW = sh.pa * 50;
+      var gap = sh.s > 0 ? 2 : 0; // 2px surface gap only when pass exists
+      var segs = '';
+      if (sh.s > 0) segs += '<div class="rz-seg pass" style="left:' + passL + '%;width:' + passW + '%"></div>';
+      if (sh.d > 0) segs += '<div class="rz-seg disagree" style="right:calc(' + (50 + passW / 2) + '% + ' + gap + 'px);width:calc(' + disW + '% - ' + gap + 'px)"></div>';
+      if (sh.a > 0) segs += '<div class="rz-seg agree" style="left:calc(' + (50 + passW / 2) + '% + ' + gap + 'px);width:calc(' + agW + '% - ' + gap + 'px)"></div>';
+      return '<div class="rz-barwrap">' +
+        '<span class="rz-pct l">' + Math.round(sh.pd * 100) + '%</span>' +
+        '<div class="rz-bar" data-tip="' + esc(tipText) + '">' + segs + '</div>' +
+        '<span class="rz-pct">' + Math.round(sh.pa * 100) + '%</span>' +
+      '</div>';
+    }
+
+    function rzGroupRates(math, tid) {
+      // Per opinion group: share of the group's voters on this statement who agreed
+      var gv = (math && math.groupVotes) || {};
+      var out = [];
+      Object.keys(gv).sort().forEach(function (gid) {
+        var v = (gv[gid].votes || {})[tid];
+        if (!v) return;
+        var n = (v.A || 0) + (v.D || 0) + (v.S || 0);
+        out.push({ gid: gid, n: n, rate: n ? (v.A || 0) / n : 0 });
+      });
+      return out;
+    }
+
+    var RZ_GROUP_COLORS = ['var(--rz-g1)', 'var(--rz-g2)', 'var(--rz-g3)', 'var(--rz-g4)'];
+    var RZ_GROUP_NAMES = ['A', 'B', 'C', 'D'];
+
+    function drawResultsPanel(z) {
+      var p = openResults[z];
+      var el = document.getElementById('rp-' + z);
+      if (!el) return;
+      if (!p) { el.style.display = 'none'; return; }
+      el.style.display = 'block';
+      if (p.loading) { el.innerHTML = '<p class="muted">Loading live results&hellip;</p>'; return; }
+
+      var comments = (p.comments || []).filter(function (c) { return c.txt; });
+      if (!comments.length) {
+        el.innerHTML = '<p class="muted">No results yet — votes will show up here as they come in.</p>';
+        return;
+      }
+      var math = p.math;
+      var byTid = {};
+      comments.forEach(function (c) { byTid[c.tid] = c; });
+
+      var totalVotes = comments.reduce(function (s, c) { return s + (c.total || 0); }, 0);
+      var voters = (math && math.n) ||
+        (topicsData.find(function (t) { return t.zinvite === z; }) || {}).participant_count || 0;
+
+      var html = '';
+
+      // Lead: the basic numbers
+      var contributors = p.contributors || 0;
+      html += '<div class="rz-tiles">' +
+        '<div><div class="rz-tile-label">Voters</div><div class="rz-tile-value" data-n="' + voters + '">' + voters + '</div></div>' +
+        '<div><div class="rz-tile-label">Contributors</div><div class="rz-tile-value" data-n="' + contributors + '">' + contributors + '</div></div>' +
+        '<div><div class="rz-tile-label">Statements</div><div class="rz-tile-value" data-n="' + comments.length + '">' + comments.length + '</div></div>' +
+        '<div><div class="rz-tile-label">Votes</div><div class="rz-tile-value" data-n="' + totalVotes + '">' + totalVotes + '</div></div>' +
+      '</div>';
+
+      // Points of agreement
+      var voted = comments.filter(function (c) { return (c.total || 0) >= 3; });
+      var common = voted.slice().sort(function (a, b) {
+        return rzShares(b).pa - rzShares(a).pa || (b.total || 0) - (a.total || 0);
+      }).filter(function (c) { return rzShares(c).pa >= 0.6; }).slice(0, 3);
+      if (common.length) {
+        html += '<div class="rz-h">&#x1f91d; Common ground</div>' +
+          '<div class="rz-sub">What neighbors agree on most</div>';
+        common.forEach(function (c) { html += rsRow(c); });
+      }
+
+      // Every statement, in the plain legible format
+      html += '<div class="rz-h">&#x1f4ca; All statements</div>' +
+        '<div class="rz-sub">Sorted by agreement &middot; live, updates as votes come in</div>';
+      comments.slice().sort(function (a, b) { return rzShares(b).pa - rzShares(a).pa; })
+        .forEach(function (c) { html += rsRow(c); });
+
+      // Everything analytical lives behind one quiet disclosure
+      var adv = '';
+      var clusters = math && math.groups;
+      if (clusters && clusters.length >= 2) {
+        adv += '<div class="rz-h">&#x1f9ed; Where perspectives differ</div>' +
+          '<div class="rz-sub">Voting revealed ' + clusters.length + ' broad perspectives. Dots show how much of each group agrees.</div>';
+        adv += '<div class="rz-chips">' + clusters.map(function (g, i) {
+          return '<span class="rz-chip"><i style="background:' + RZ_GROUP_COLORS[i] + '"></i>Perspective ' +
+            RZ_GROUP_NAMES[i] + ' &middot; ' + g.size + ' voter' + (g.size === 1 ? '' : 's') + '</span>';
+        }).join('') + '</div>';
+        var gaps = comments.map(function (c) {
+          var rates = rzGroupRates(math, c.tid).filter(function (r) { return r.n > 0; });
+          if (rates.length < 2) return null;
+          var rs = rates.map(function (r) { return r.rate; });
+          return { c: c, rates: rates, gap: Math.max.apply(null, rs) - Math.min.apply(null, rs) };
+        }).filter(Boolean).sort(function (a, b) { return b.gap - a.gap; }).slice(0, 5);
+        gaps.forEach(function (g) {
+          adv += '<div class="rz-row"><div class="rz-txt">&ldquo;' + esc(g.c.txt) + '&rdquo;</div>' + rzDumbbell(g) + '</div>';
+        });
+      }
+      adv += '<details class="rz-table"><summary>View as table</summary><table>' +
+        '<tr><th>Statement</th><th>Agree</th><th>Disagree</th><th>Pass</th><th>Votes</th></tr>' +
+        comments.map(function (c) {
+          var sh = rzShares(c);
+          return '<tr><td>' + esc(c.txt) + '</td>' +
+            '<td class="num">' + sh.a + '</td><td class="num">' + sh.d + '</td>' +
+            '<td class="num">' + sh.s + '</td><td class="num">' + sh.total + '</td></tr>';
+        }).join('') + '</table></details>';
+      html += '<details class="rz-adv"><summary>Advanced results</summary><div class="rz-adv-body">' + adv + '</div></details>';
+
+      el.innerHTML = html;
+      rzBindTips(el);
+
+      if (p.animated) {
+        // Refreshes render settled — no replayed entrances
+        el.classList.add('rp-in');
+      } else {
+        p.animated = true;
+        // Staggered drift-up for the first dozen rows, then the draw-in
+        var rows = el.querySelectorAll('.rz-row');
+        for (var ri = 0; ri < rows.length; ri++) {
+          rows[ri].style.transitionDelay = (Math.min(ri, 12) * 30) + 'ms';
+        }
+        el.querySelectorAll('.rz-tile-value').forEach(countUp);
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { el.classList.add('rp-in'); });
+        });
+      }
+    }
+
+    // The plain, most-legible row: bold agree %, two small bars, counts.
+    function rsRow(c) {
+      var sh = rzShares(c);
+      var agPct = Math.round(sh.pa * 100);
+      var dgPct = Math.round(sh.pd * 100);
+      return '<div class="rz-row rs-row"><div class="rz-txt">&ldquo;' + esc(c.txt) + '&rdquo;</div>' +
+        '<div class="rs-stats">' +
+          '<span class="rs-num"><b>' + agPct + '%</b> agree</span>' +
+          '<span class="rs-bar" style="width:' + Math.round(agPct * 0.9) + 'px;background:var(--rz-agree)"></span>' +
+          '<span class="rs-bar" style="width:' + Math.round(dgPct * 0.9) + 'px;background:var(--rz-disagree)"></span>' +
+          '<span class="rs-num muted">' + dgPct + '% disagree &middot; ' + sh.total + ' vote' + (sh.total === 1 ? '' : 's') +
+            (sh.s ? ' &middot; ' + sh.s + ' pass' : '') + '</span>' +
+        '</div></div>';
+    }
+
+    function rzDumbbell(g) {
+      var lo = Math.min.apply(null, g.rates.map(function (r) { return r.rate; }));
+      var hi = Math.max.apply(null, g.rates.map(function (r) { return r.rate; }));
+      var html = '<div class="rz-dumb"><div class="rz-dcoord">' +
+        '<div class="track"></div>' +
+        '<div class="link" style="left:' + (lo * 100) + '%;width:' + ((hi - lo) * 100) + '%"></div>';
+      g.rates.forEach(function (r) {
+        var i = parseInt(r.gid, 10);
+        var pct = Math.round(r.rate * 100);
+        var tip = 'Perspective ' + RZ_GROUP_NAMES[i] + ': ' + pct + '% agree (' + r.n + ' voting)';
+        html += '<div class="dot" data-tip="' + esc(tip) + '" style="left:calc(' + (r.rate * 100) + '% - 6px);background:' + RZ_GROUP_COLORS[i] + '"></div>';
+        html += '<div class="dl" style="left:calc(' + (r.rate * 100) + '% + ' + (r.rate > 0.85 ? -34 : 10) + 'px)">' + pct + '%</div>';
+      });
+      return html + '</div></div>';
+    }
+
+    // Shared tooltip
+    function rzBindTips(scope) {
+      var tip = document.getElementById('rz-tip');
+      scope.querySelectorAll('[data-tip]').forEach(function (m) {
+        m.addEventListener('mouseenter', function () {
+          tip.textContent = m.getAttribute('data-tip');
+          tip.style.display = 'block';
+        });
+        m.addEventListener('mousemove', function (e) {
+          tip.style.left = Math.min(e.clientX + 12, window.innerWidth - 250) + 'px';
+          tip.style.top = (e.clientY + 14) + 'px';
+        });
+        m.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
+      });
+    }
+
+    // ---------- Close own topic ----------
+    function closeTopic(z) {
+      if (!confirm('Close this topic? Voting ends and it leaves the list.')) return;
+      api('/public/close', { zinvite: z, key: creatorKeys()[z] })
+        .then(function () { delete openPanels[z]; toast('Topic closed.'); loadTopics(); })
+        .catch(function (err) { toast(err.message); });
+    }
+
+    // ---------- Voting ----------
+    function tokens() { return lsGet(LS_TOKENS, {}); }
+    function saveToken(z, tok) { var t = tokens(); t[z] = tok; lsSet(LS_TOKENS, t); }
+
+    function toggleVote(z) {
+      if (openPanels[z]) {
+        delete openPanels[z];
+        withViewTransition(renderTopics);
+        return;
+      }
+      openPanels[z] = { loading: true };
+      withViewTransition(renderTopics);
+      fetch('/api/v3/participationInit?conversation_id=' + encodeURIComponent(z) +
+            '&xid=' + encodeURIComponent(myXid()))
+        .then(function (r) {
+          if (!r.ok) throw new Error('init failed: ' + r.status);
+          return r.json();
+        })
+        .then(function (d) {
+          var tok = (d.auth && d.auth.token) || tokens()[z];
+          if (d.auth && d.auth.token) saveToken(z, d.auth.token);
+          openPanels[z] = {
+            token: tok,
+            current: d.nextComment && d.nextComment.tid !== undefined ? d.nextComment : null,
+            voted: (d.votes || []).length,
+            // Polis reports the authoritative statement total on nextComment
+            total: (d.nextComment && d.nextComment.total)
+              || (d.votes || []).length + (d.nextComment ? d.nextComment.remaining || 0 : 0)
+          };
+          drawVotePanel(z);
+        })
+        .catch(function () {
+          delete openPanels[z];
+          renderTopics();
+          toast('Couldn’t start voting — please try again.');
+        });
+    }
+
+    function drawVotePanel(z) {
+      var p = openPanels[z];
+      var el = document.getElementById('vp-' + z);
+      if (!p || !el) return;
+      el.style.display = 'block';
+
+      if (p.loading) { el.innerHTML = '<p class="muted">Loading&hellip;</p>'; return; }
+
+      // The forum's admin can stop new statements, here or everywhere.
+      var canWrite = (topicsData.filter(function (x) { return x.zinvite === z; })[0] || {}).statements !== false;
+      var writeBlock =
+        (canWrite
+          ? '<div class="vp-write">' +
+              '<div class="fieldlabel">Add your own statement <span>(one clear idea, under 140 characters)</span></div>' +
+              '<textarea aria-label="Add your own statement" id="w-' + z + '" maxlength="140" placeholder="Say it plainly, one idea — “{{jsh:place.name}} should…”"></textarea>' +
+              '<div style="margin-top:0.6rem"><button class="btn btn-outline" data-submit-stmt="' + z + '">Submit statement</button></div>' +
+            '</div>'
+          : '<p class="muted vp-write">New statements are paused for this topic.</p>') +
+        '<div class="vp-review">' +
+          '<button class="btn btn-link" data-review="' + z + '">' +
+            (p.reviewOpen ? 'Hide your votes' : 'Review &amp; change your votes') + '</button>' +
+          '<div id="rv-' + z + '"></div>' +
+        '</div>';
+
+      if (!p.current) {
+        el.innerHTML =
+          '<div class="vp-done">' +
+            '<div class="big">&#x1f389;</div>' +
+            '<p><b>You’ve voted on every statement' + (p.voted ? ' (' + p.voted + ')' : '') + '.</b><br>' +
+            (canWrite ? 'Add your own below, or follow the topic to hear when neighbors write new ones.'
+              : 'Follow the topic to hear when there’s news.') + '</p>' +
+          '</div>' + writeBlock;
+      } else {
+        var done = p.total ? Math.min(p.voted, p.total) : 0;
+        var pct = p.total ? Math.round(done / p.total * 100) : 0;
+        el.innerHTML =
+          '<div class="vp-progress">Statement ' + (done + 1) + (p.total ? ' of ' + p.total : '') + '</div>' +
+          '<div class="vp-bar"><i style="width:' + pct + '%"></i></div>' +
+          '<div class="vp-statement">&ldquo;' + esc(p.current.txt) + '&rdquo;</div>' +
+          '<div class="vp-buttons">' +
+            '<button class="btn btn-agree" data-v="-1" data-z="' + z + '">&#x1f44d; Agree</button>' +
+            '<button class="btn btn-disagree" data-v="1" data-z="' + z + '">&#x1f44e; Disagree</button>' +
+            '<button class="btn btn-pass" data-v="0" data-z="' + z + '">Pass</button>' +
+          '</div>' + writeBlock;
+      }
+
+      el.querySelectorAll('[data-v]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          castVote(z, parseInt(b.getAttribute('data-v'), 10));
+        });
+      });
+      el.querySelectorAll('[data-submit-stmt]').forEach(function (b) {
+        b.addEventListener('click', function () { submitStatement(z, b); });
+      });
+      el.querySelectorAll('[data-review]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          p.reviewOpen = !p.reviewOpen;
+          drawVotePanel(z);
+          if (p.reviewOpen && !p.review) loadReview(z);
+        });
+      });
+      if (p.reviewOpen && p.review) renderReview(z);
+    }
+
+    // --- Review & change past votes ---
+    function loadReview(z) {
+      var p = openPanels[z];
+      var el = document.getElementById('rv-' + z);
+      if (el) el.innerHTML = '<p class="muted" style="margin-top:0.6rem">Loading your votes&hellip;</p>';
+      Promise.all([
+        fetch('/api/v3/participationInit?conversation_id=' + encodeURIComponent(z) +
+              '&xid=' + encodeURIComponent(myXid())).then(function (r) {
+          if (!r.ok) throw new Error('init ' + r.status);
+          return r.json();
+        }),
+        fetch('/api/v3/comments?conversation_id=' + encodeURIComponent(z), {
+          headers: { 'Authorization': 'Bearer ' + p.token }
+        }).then(function (r) {
+          if (!r.ok) throw new Error('comments ' + r.status);
+          return r.json();
+        })
+      ]).then(function (res) {
+        var votes = {};
+        (res[0].votes || []).forEach(function (v) { votes[v.tid] = v.vote; });
+        p.review = { votes: votes, comments: Array.isArray(res[1]) ? res[1] : [] };
+        renderReview(z);
+      }).catch(function () {
+        if (el) el.innerHTML = '<p class="muted" style="margin-top:0.6rem">Couldn&rsquo;t load your votes.</p>';
+      });
+    }
+
+    function renderReview(z) {
+      var p = openPanels[z];
+      var el = document.getElementById('rv-' + z);
+      if (!el || !p || !p.review) return;
+      var rows = p.review.comments.filter(function (c) { return p.review.votes[c.tid] !== undefined; });
+      if (!rows.length) {
+        el.innerHTML = '<p class="muted" style="margin-top:0.6rem">No votes yet &mdash; vote above first.</p>';
+        return;
+      }
+      el.innerHTML = rows.map(function (c) {
+        var cur = p.review.votes[c.tid];
+        function b(v, label) {
+          return '<button class="rv-btn' + (cur === v ? ' active-' + v : '') +
+            '" data-cv-tid="' + c.tid + '" data-cv-v="' + v + '">' + label + '</button>';
+        }
+        return '<div class="rv-row"><div class="rv-txt">' + esc(c.txt) + '</div>' +
+          '<div class="rv-btns">' + b(-1, '&#x1f44d;') + b(1, '&#x1f44e;') + b(0, 'Pass') + '</div></div>';
+      }).join('');
+      el.querySelectorAll('[data-cv-tid]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          changeVote(z, parseInt(btn.getAttribute('data-cv-tid'), 10),
+                        parseInt(btn.getAttribute('data-cv-v'), 10));
+        });
+      });
+    }
+
+    function changeVote(z, tid, v) {
+      var p = openPanels[z];
+      if (!p || !p.review || p.review.votes[tid] === v) return;
+      fetch('/api/v3/votes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + p.token },
+        body: JSON.stringify({ conversation_id: z, tid: tid, vote: v })
+      }).then(function (r) {
+        if (!r.ok) throw new Error('vote failed');
+        p.review.votes[tid] = v;
+        renderReview(z);
+        toast('Vote updated.');
+      }).catch(function () {
+        toast('That change didn\u2019t go through \u2014 try again.');
+      });
+    }
+
+    function castVote(z, v) {
+      var p = openPanels[z];
+      if (!p || !p.current) return;
+      var el = document.getElementById('vp-' + z);
+      el.querySelectorAll('.vp-buttons .btn').forEach(function (b) { b.disabled = true; });
+      fetch('/api/v3/votes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + p.token },
+        body: JSON.stringify({ conversation_id: z, tid: p.current.tid, vote: v })
+      }).then(function (r) {
+        if (!r.ok) throw new Error('vote failed');
+        return r.json();
+      }).then(function (d) {
+        p.voted++;
+        p.current = d.nextComment && d.nextComment.tid !== undefined ? d.nextComment : null;
+        if (p.current && p.current.total) p.total = p.current.total;
+        // The review ballot is a snapshot — refresh it (open) or drop it
+        // (closed) so this vote can't be missing from it later.
+        if (p.review) p.review = null;
+        drawVotePanel(z);
+        if (p.reviewOpen) loadReview(z);
+        if (openResults[z]) loadResults(z, true); // keep live results live
+        msBump('ms-votes');
+      }).catch(function () {
+        toast('That vote didn’t go through — try again.');
+        drawVotePanel(z);
+      });
+    }
+
+    function submitStatement(z, btn) {
+      var p = openPanels[z];
+      var ta = document.getElementById('w-' + z);
+      var txt = (ta.value || '').trim();
+      if (txt.length < 5) { toast('Statements need at least a few words.'); return; }
+      btn.disabled = true;
+      fetch('/api/v3/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + p.token },
+        body: JSON.stringify({ conversation_id: z, txt: txt })
+      }).then(function (r) {
+        if (r.status === 409) throw new Error('Looks like that statement already exists.');
+        if (!r.ok) {
+          // Paused or too long: the forum says why.
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            throw new Error((r.status === 403 || r.status === 413) && d.error ? d.error : 'Couldn’t submit your statement — try again.');
+          });
+        }
+        return r.json();
+      }).then(function () {
+        ta.value = '';
+        btn.disabled = false;
+        var t = topicsData.filter(function (x) { return x.zinvite === z; })[0] || {};
+        toast(t.review ? 'Thanks! It appears once a moderator approves it.' : 'Statement submitted! Neighbors can vote on it now.');
+        msBump('ms-stmts');
+      }).catch(function (err) {
+        btn.disabled = false;
+        toast(err.message);
+      });
+    }
+
+    // ---------- Create topic ----------
+    document.getElementById('f-topic').addEventListener('input', function (e) {
+      document.getElementById('cc-topic').textContent = e.target.value.length;
+    });
+
+    document.getElementById('create-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var notice = document.getElementById('form-notice');
+      var submit = document.getElementById('f-submit');
+      notice.className = 'notice';
+      submit.disabled = true;
+
+      var statements = Array.prototype.map.call(
+        document.querySelectorAll('.f-seed'),
+        function (i) { return i.value.trim(); }
+      ).filter(Boolean);
+
+      var a = account();
+      api('/public/create', {
+        topic: document.getElementById('f-topic').value,
+        description: document.getElementById('f-desc').value,
+        statements: statements,
+        accountId: a ? a.accountId : undefined,
+        website: document.getElementById('f-website').value
+      }).then(function (d) {
+        var keys = creatorKeys();
+        keys[d.zinvite] = d.creatorKey;
+        lsSet(LS_KEYS, keys);
+        if (a) {
+          a.subs = (a.subs || []);
+          if (a.subs.indexOf(d.zinvite) === -1) a.subs.push(d.zinvite);
+          lsSet(LS_ACCOUNT, a);
+        }
+        submit.disabled = false;
+        notice.className = 'notice success';
+        msBump('ms-topics');
+        notice.innerHTML = '&#x2705; Your topic is live' + (a ? ' and you’re following it' : '') + '! ' +
+          'Vote on it above, or <a href="' + esc(d.url) + '">open the full view</a>.' +
+          (a ? '' : ' <b>Tip:</b> sign up for updates (top left) to hear when neighbors add statements.');
+        // A topic without readers goes nowhere — hand the creator the megaphone
+        notice.appendChild(buildShareBar(
+          { slug: d.slug || d.zinvite, zinvite: d.zinvite, topic: d.topic || 'New topic' },
+          '&#x1f4e3; Now bring the neighbors!',
+          'Topics come alive when people see them — share yours where {{jsh:place.name}} gathers.'));
+        document.getElementById('create-form').reset();
+        document.getElementById('cc-topic').textContent = '0';
+        loadTopics();
+        // If we're managing topics, refresh that list too
+        if (document.getElementById('activity-view').style.display !== 'none' && activityTab === 'topics') {
+          openActivity('topics');
+        }
+      }).catch(function (err) {
+        submit.disabled = false;
+        notice.className = 'notice error';
+        notice.textContent = err.message;
+      });
+    });
+
+    // ---------- Bug reports ----------
+    document.getElementById('bug-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var text = document.getElementById('bug-text').value.trim();
+      if (text.length < 10) { toast('Tell us a little more — at least a sentence.'); return; }
+      api('/public/bug', {
+        text: text,
+        contact: document.getElementById('bug-contact').value.trim(),
+        website: document.getElementById('bug-website').value
+      }).then(function () {
+        document.getElementById('bug-text').value = '';
+        document.getElementById('bug-contact').value = '';
+        document.getElementById('bug-report').removeAttribute('open');
+        screenNote('&#x1f41e;&#x2705; <b>Report sent — thank you!</b> We read every one.', 'success', 5000);
+      }).catch(function (err) {
+        toast(err.message);
+      });
+    });
+
+    // ---------- Boot ----------
+    refreshMeButton();
+    loadTopics();
+
+    // The forum's switches (set on the admin page): what residents can start.
+    var siteSettings = { topics: true, statements: true, signups: true };
+    api('/public/settings').then(function (s) {
+      siteSettings = s;
+      if (s.push === false) document.getElementById('foot-how').textContent = 'by email';
+      if (!s.topics) {
+        document.getElementById('create-card').innerHTML =
+          '<p class="muted">Starting new topics is paused right now. You can still vote and follow the topics above.</p>';
+      }
+    }).catch(function () {});
+
+    // Opened from an iPhone Home Screen with a one-time code in the address
+    // (see the "Advanced" iPhone steps): sign in with it, then offer the
+    // one-tap switch that works here.
+    (function () {
+      var u = new URL(location.href);
+      var code = u.searchParams.get('device');
+      if (!code) return;
+      u.searchParams.delete('device');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      if (account()) return;
+      api('/public/device-redeem', { code: code }).then(function (d) {
+        adoptAccount(d, '&#x2705; <b>Signed in.</b>');
+        checkPush().then(function () { if (pushState === 'ready' && !pushIsOn() && siteSettings.push !== false) openAccountModal(); });
+      }).catch(function () {});
+    })();
+
+    // Notifications already on here: hand the hub this browser's current
+    // subscription again, quietly, so changed keys or a device it dropped
+    // heal on their own. Permission withdrawn in the browser: forget it.
+    checkPush().then(function () {
+      var f = lsGet(LS_PUSH, null), a = account();
+      if (!f || !a || f.accountId !== a.accountId) return;
+      if (pushState !== 'ready' || Notification.permission !== 'granted') { lsSet(LS_PUSH, null); return; }
+      pushSubscription().then(function (got) {
+        if (got.subscription) return api('/public/push', { subscription: got.subscription, accountId: a.accountId, refresh: true });
+      }).catch(function (e) {
+        if (e && e.status === 410) lsSet(LS_PUSH, null); // removed on the admin page
+      });
+    });
+
+    // Opened from the emailed sign-in link: one tap finishes (a tap, so mail
+    // scanners that open links can't use it up).
+    (function () {
+      var u = new URL(location.href);
+      var t = u.searchParams.get('signin');
+      if (!t) return;
+      u.searchParams.delete('signin');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      openSignin('');
+      signinToken = t;
+      signinStep('link');
+    })();
+
+    // Resume an in-flight signup verification across reloads
+    if (!account() && lsGet(LS_CLAIM, null)) startClaimPoll();
+
+    // Cookie signin: a device that tapped a verify link is signed in even
+    // with empty localStorage (fresh browser, cleared storage).
+    if (!account()) {
+      api('/public/me').then(function (d) {
+        if (d && d.accountId) adoptAccount(d, welcomeNote(d));
+      }).catch(function () {});
+    }
+
+    // Re-sync follow state from the server — localStorage drifts when follows
+    // change elsewhere (another device, an email unsubscribe link).
+    (function () {
+      var a = account();
+      if (!a || !a.accountId) return;
+      var syncedId = a.accountId;
+      api('/public/account?account=' + encodeURIComponent(syncedId))
+        .then(function (d) {
+          // Re-read at response time — a Follow click or re-signup may have
+          // updated localStorage while this request was in flight.
+          var cur = account();
+          if (!cur || cur.accountId !== syncedId) return;
+          syncXid(d);
+          var changed = JSON.stringify(d.subs || []) !== JSON.stringify(cur.subs || [])
+            || d.allTopics !== cur.allTopics || (d.name || '') !== (cur.name || '')
+            || (d.devices || []).length !== (cur.devices || []).length
+            || !!d.admin !== !!cur.admin;
+          if (!changed) return;
+          cur.name = d.name || cur.name;
+          cur.allTopics = d.allTopics;
+          cur.subs = d.subs || [];
+          cur.email = d.email || cur.email || null;
+          cur.whatsapp = d.whatsapp || cur.whatsapp || null;
+          cur.devices = d.devices || [];
+          cur.admin = !!d.admin;
+          lsSet(LS_ACCOUNT, cur);
+          refreshMeButton();
+          loadTopics();
+        })
+        .catch(function (err) {
+          // Account vanished server-side — sign this browser out of it
+          var cur = account();
+          if (cur && cur.accountId === syncedId && /Unknown account/.test(err.message)) {
+            lsSet(LS_ACCOUNT, null);
+            refreshMeButton();
+            loadTopics();
+          }
+        });
+    })();
+  </script>
+
+{{#if modules.calendar}}<script>
+(function () {
+  if (window.__TOPIC_SLUG) return;
+  var el = document.getElementById('home-events');
+  function escape(s) { return String(s || '').replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  var today = new Intl.DateTimeFormat('en-CA',{timeZone:'{{js:timeZone}}',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  var end = new Date(today+'T12:00:00Z'); end.setUTCDate(end.getUTCDate()+14);
+  var controller = new AbortController(), timeout = setTimeout(function(){controller.abort();},10000);
+  fetch('/public/calendar/events?schooldates=0&from='+today+'&to='+end.toISOString().slice(0,10),{signal:controller.signal})
+    .then(function(r){if(!r.ok)throw Error('Unavailable');return r.json();})
+    .then(function(data){
+      var now = new Intl.DateTimeFormat('en-GB',{timeZone:'{{js:timeZone}}',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+      var events=(data.events||[]).filter(function(e){return e.date>=today && e.status!=='cancelled' && e.status!=='canceled' && e.status!=='postponed' && (e.date>today || e.all_day || !e.time || (e.end_time||e.time)>now);});
+      events.sort(function(a,b){return (a.date+' '+(a.time||'00:00')).localeCompare(b.date+' '+(b.time||'00:00'));});
+      events=events.slice(0,4);
+      el.innerHTML=events.length?events.map(function(e){
+        var date=new Date(e.date+'T12:00:00Z'), month=date.toLocaleDateString('en-US',{month:'short',timeZone:'UTC'});
+        var time=e.all_day?'All day':e.time?new Date('2000-01-01T'+e.time+':00Z').toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'UTC'}):'Time not provided';
+        return '<a class="home-event" href="{{jsh:paths.calendar}}?event='+encodeURIComponent(e.id)+'"><span class="home-event-date" aria-hidden="true"><small>'+month+'</small><b>'+date.getUTCDate()+'</b></span><div><h3>'+escape(e.title)+'</h3><p>'+escape(date.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})+' · '+time)+'</p><p>'+escape(e.source)+'</p></div></a>';
+      }).join(''):'<p class="home-topic-intro">No upcoming events listed for the next two weeks. Explore the full calendar or add something happening nearby.</p>';
+    })
+    .catch(function(){el.innerHTML='<p class="home-topic-intro">The event preview is unavailable right now. <a href="{{jsh:paths.calendar}}">Open the calendar →</a></p>';})
+    .finally(function(){clearTimeout(timeout);el.setAttribute('aria-busy','false');});
+})();
+</script>
+{{/if}}
+
+<script>
+/* Keep dialog keyboard focus with the active task and return it on close. */
+(function(){
+ var selectors=['#acct-overlay.open','#signin-overlay.open','#reader.show','#redact-overlay.show'];
+ var active=null, trigger=null, savedOverflow='';
+ var background=document.querySelector('body > .wrap');
+ function focusable(dialog){return Array.from(dialog.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')).filter(function(el){return !el.disabled&&el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';});}
+ function sync(){
+  var next=selectors.map(function(s){return document.querySelector(s);}).find(Boolean)||null;
+  if(next===active)return;
+  if(next){
+   if(!active){trigger=document.activeElement;savedOverflow=document.body.style.overflow;}
+   active=next;
+   if(background)background.inert=true;
+   document.body.style.overflow='hidden';
+   requestAnimationFrame(function(){requestAnimationFrame(function(){if(active===next){var first=focusable(active)[0];(first||active).focus();}});});
+  }else{
+   active=null;if(background)background.inert=false;document.body.style.overflow=savedOverflow;
+   if(trigger&&trigger.isConnected&&trigger.getClientRects().length)trigger.focus();
+   trigger=null;
+  }
+ }
+ selectors.forEach(function(s){var el=document.querySelector(s.split('.')[0]);if(el)new MutationObserver(sync).observe(el,{attributes:true,attributeFilter:['class']});});
+ document.addEventListener('keydown',function(e){
+  if(!active)return;
+  if(e.key==='Escape'){
+   var cancel=active.querySelector('#acct-cancel,#si-cancel,#reader-x,#redact-cancel');
+   if(cancel){e.preventDefault();cancel.click();}return;
+  }
+  if(e.key!=='Tab')return;
+  var list=focusable(active);if(!list.length){e.preventDefault();active.focus();return;}
+  var first=list[0],last=list[list.length-1];
+  if(e.shiftKey&&(document.activeElement===first||!active.contains(document.activeElement))){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&(document.activeElement===last||!active.contains(document.activeElement))){e.preventDefault();first.focus();}
+ });
+})();
+</script>
+</body>
+</html>
