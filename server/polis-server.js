@@ -328,10 +328,17 @@ loadState();
 
 // --- JWT creation (admin) ---
 
+// An RS256 JWT. Also signs the Polis console's tokens (server/oidc.js), with
+// a key of their own.
+function signJwt(payload, privateKey, header = {}) {
+  const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const unsigned = b64({ alg: 'RS256', typ: 'JWT', ...header }) + '.' + b64(payload);
+  return unsigned + '.' + crypto.sign('RSA-SHA256', Buffer.from(unsigned), privateKey).toString('base64url');
+}
+
 function createAdminJWT() {
   const privateKey = fs.readFileSync(KEY_PATH, 'utf-8');
-  const header = { alg: 'RS256', typ: 'JWT' };
-  const payload = {
+  return signJwt({
     sub: 'user:admin-bot',
     oidc_sub: 'admin-bot',
     uid: ADMIN_UID,
@@ -345,11 +352,7 @@ function createAdminJWT() {
     iss: JWT_ISS,
     exp: Math.floor(Date.now() / 1000) + 86400 * 365,
     iat: Math.floor(Date.now() / 1000),
-  };
-  const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
-  const unsigned = b64(header) + '.' + b64(payload);
-  const signature = crypto.sign('RSA-SHA256', Buffer.from(unsigned), privateKey).toString('base64url');
-  return unsigned + '.' + signature;
+  }, privateKey);
 }
 
 let adminToken;
@@ -685,7 +688,7 @@ async function totalVotes(z) {
 // Everything else on this port stays loopback-only. The public surface is
 // deliberately tiny: list topics, create a topic, close YOUR OWN topic (via
 // the creatorKey handed out at creation). Moderation/removal of anything else
-// stays in the admin console behind Auth0.
+// stays in the admin console behind its own sign-in.
 
 const PUBLIC_LIMITS = { perIpPerHour: 3, perDay: 20 };
 const publicCreateLog = []; // { ts, ip }
@@ -1637,6 +1640,18 @@ admin.init({
   petitions,
 });
 
+// --- Sign-in for the Polis admin console (optional) ---
+// The hub as a small OpenID Connect provider (server/oidc.js), so the console
+// needs no outside login company. Off unless the site config's "oidc" section
+// says enabled (docs/self-hosted-sign-in.md).
+const oidc = require('./oidc').load({
+  PUBLIC_URL, BRAND_NAME, STATE_DIR: path.dirname(STATE_FILE), PARTICIPANT_KEY: KEY_PATH, PARTICIPANT_ISS: JWT_ISS,
+  siteConfig: require('./petitions-host').siteConfig,
+  signJwt, readRaw, cleanText, clientIp, throttled, pageShell, escHtml,
+  signIn: admin.signIn, isAdmin: admin.isAdmin,
+  LINK_SECRET: () => LINK_SECRET,
+});
+
 // --- Calendar (optional) ---
 // Community Calendar (https://github.com/keptlive/community-calendar), loaded
 // only when FORUM_CALENDAR names its forum adapter, e.g.
@@ -1782,6 +1797,7 @@ const EXTERNAL_RESERVED = new Set(['create', 'seed', 'seed-bulk', 'conversations
 function externalAllowed(method, urlPath) {
   if (urlPath === '/petitions' || urlPath === '/_gate/comments' || urlPath.startsWith('/public/')
     || urlPath.startsWith('/t/') || urlPath.startsWith('/p/')) return true;
+  if (oidc && urlPath.startsWith('/oidc/')) return true;
   const seg = urlPath.match(/^\/([a-z0-9-]+)$/);
   if (seg && (method === 'GET' || method === 'HEAD') && !EXTERNAL_RESERVED.has(seg[1])) return true;
   return false;
@@ -1803,6 +1819,12 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ error: 'not found' }));
     }
 
+    if (oidc) {
+      if (await oidc.handle(req, res)) return;
+    } else if ((req.url || '').startsWith('/oidc/')) {
+      res.writeHead(404);
+      return res.end(JSON.stringify({ error: 'not found' }));
+    }
     if (calendar && await calendar.handle(req, res)) return;
     if (petitions && await petitions.handle(req, res)) return;
     if (await admin.handle(req, res)) return;

@@ -877,7 +877,9 @@
 .activity-active #back-home,.activity-active .share-bar{display:none!important}
   </style>
   <script>
-    // Detect OIDC callback from Auth0 and load admin app to process it
+    // The Polis console's sign-in comes back here (its redirect address is
+    // the site's origin): pass the code or error on to the console at /home2.
+    // Its silent renew passes through here too, in a hidden frame.
     var params = new URLSearchParams(window.location.search);
     if (params.has("code") && params.has("state")) {
       window.location.replace("/home2" + window.location.search);

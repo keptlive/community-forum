@@ -5,8 +5,9 @@
 # participation client on 127.0.0.1:4321 (deploy/docker-compose.override.yml).
 # Put deploy/ratelimit.conf in /etc/nginx/conf.d/ for the limit_req zones.
 #
-# Optional parts are marked PETITIONS (FORUM_PETITIONS on the hub) and
-# CALENDAR (FORUM_CALENDAR). Leave them out when the plug-in is off.
+# Optional parts are marked PETITIONS (FORUM_PETITIONS on the hub),
+# CALENDAR (FORUM_CALENDAR) and OIDC (the site config's "oidc" section).
+# Leave them out when that part is off.
 
 server {
     listen 80;
@@ -235,6 +236,18 @@ server {
     # under /public/calendar/ and reaches the hub through /public/ below. See
     # community-calendar/docs/host-integration.md for the page locations.
     # --- end CALENDAR --------------------------------------------------------
+
+    # --- OIDC (the site config's "oidc" section) ---------------------------
+    # The hub as the Polis console's sign-in provider
+    # (docs/self-hosted-sign-in.md). The hub answers /oidc/ only while it is on.
+    location /oidc/ {
+        limit_req zone=polis_public burst=15 nodelay;
+        proxy_pass http://127.0.0.1:9876;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Host $host;
+        proxy_set_header X-External-Request 1;
+    }
+    # --- end OIDC ------------------------------------------------------------
 
     # The public hub API: the ONLY part of the hub (127.0.0.1:9876) exposed
     # to the internet. The /wa/* and loopback admin routes on that port stay

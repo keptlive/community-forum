@@ -49,5 +49,13 @@
       "page": "<b>This is a community petition, not a Town filing.</b> It is not a designating petition, a referendum petition, or any other document governed by State Election Law or Town Law, and it does not carry their legal effect. It is a record of who asked for what.",
       "paper": "this is a community petition, not an official Town form. It is not a designating petition, a referendum petition, or any other filing governed by State Election Law or Town Law, and it does not carry their legal effect."
     }
+  },
+  "oidc": {
+    "enabled": false,
+    "clientId": "polis-admin",
+    "audience": "polis",
+    "redirectUris": ["https://forum.example.org"],
+    "postLogoutRedirectUris": ["https://forum.example.org/home2"],
+    "extraEmails": []
   }
 }

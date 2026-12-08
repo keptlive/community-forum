@@ -63,16 +63,101 @@ function cookieOf(req, name) {
 
 function sessionOf(req) {
   const token = cookieOf(req, 'forum_admin');
-  if (!token) return null;
-  const sessions = ctx.data.sessions;
-  const s = sessions[sha(token)];
-  if (!s) return null;
-  if (s.expires < Date.now() || !isAdmin(s.email)) {
-    delete sessions[sha(token)];
+  return token ? findSession(token, undefined, isAdmin)?.session || null : null;
+}
+
+// --- Sign-in by email: the admin page, and the Polis console (server/oidc.js) ---
+// A link works once, for 15 minutes, and only for what it was sent for
+// (purpose "admin" or "console"); it opens a 12-hour session of that kind.
+// Both share the limits: a connection asks at most 10 times an hour, and an
+// address gets at most 3 links an hour and 10 a day, unless it has signed in
+// from this connection before (so someone else using up the allowance can't
+// keep them out). These helpers log nothing: the callers say what happened.
+
+// opts: { purpose, allowed(email), path (of the link), subject, what ("the
+// forum admin"), note (an extra sentence, or ''), data (kept with the link) }.
+// Answers { status: 200 }, { status: 403 } (not allowed), or { status, error }.
+async function sendSignInLink(req, email, { purpose, allowed, path, subject, what, note = '', data = null }) {
+  const ipKey = ctx.hashIp(ctx.clientIp(req));
+  const hits = (loginLog[ipKey] || []).filter(t => Date.now() - t < 3600000);
+  loginLog[ipKey] = hits;
+  if (hits.length >= 10) return { status: 429, error: 'Too many tries — wait a little and try again.' };
+  hits.push(Date.now());
+  const sent = (linkLog[email] || []).filter(t => Date.now() - t < 24 * 3600000);
+  const lastHour = sent.filter(t => Date.now() - t < 3600000).length;
+  if (!allowed(email)) return { status: 403 };
+  const known = (ctx.data.signIns[email]?.ips || []).includes(ipKey);
+  if (!known && (lastHour >= 3 || sent.length >= 10)) {
+    return { status: 429, error: 'Several sign-in links went to that address recently. Use the newest one, or try again later.' };
+  }
+  linkLog[email] = [...sent, Date.now()];
+  const token = crypto.randomBytes(24).toString('base64url');
+  links.set(sha(token), { email, created: Date.now(), purpose, data });
+  const link = `${ctx.PUBLIC_URL}${path}?t=${token}`;
+  const works = `${note ? note + ' ' : ''}It works once, for 15 minutes. If you didn't ask for it, ignore this email.`;
+  const ok = await ctx.sendEmail(email, subject,
+    `Open this link to sign in to ${what}:\n\n${link}\n\n${works}\n\n—\n${ctx.BRAND_NAME} · ${ctx.PUBLIC_URL}`,
+    null, null,
+    ctx.emailShell(`Sign in to ${what}`,
+      ctx.emailButton('Sign in →', link)
+      + `<p style="margin:16px 0 0;font-size:13px;color:#8a887f;">${ctx.escHtml(works)}</p>`));
+  if (!ok) {
+    links.delete(sha(token));
+    return { status: 502, error: 'Couldn’t send the email just now — please try again shortly.' };
+  }
+  return { status: 200 };
+}
+
+// The link of this token, if it is unused, unexpired and for this purpose.
+function peekLink(token, purpose) {
+  const key = sha(token);
+  const l = links.get(key);
+  if (l && Date.now() - l.created > LINK_TTL) links.delete(key);
+  else if (l && l.purpose === purpose) return l;
+  return null;
+}
+
+function takeLink(token, purpose) {
+  const l = peekLink(token, purpose);
+  if (l) links.delete(sha(token));
+  return l;
+}
+
+// A new session (kind: undefined for the admin page, "console" for the Polis
+// console's sign-in). Answers the token for the cookie; only its hash is kept.
+function startSession(req, email, kind) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const now = Date.now();
+  ctx.data.sessions[sha(token)] = { email, created: now, expires: now + SESSION_TTL, ...(kind ? { kind } : {}) };
+  const ip = ctx.hashIp(ctx.clientIp(req));
+  ctx.data.signIns[email] = { ts: now, ips: [ip, ...(ctx.data.signIns[email]?.ips || []).filter(k => k !== ip)].slice(0, 5) };
+  ctx.saveState();
+  return token;
+}
+
+// The session of this token: { key, session }, or null. One of another kind
+// never counts; an expired one, or one whose address is no longer allowed,
+// is removed.
+function findSession(token, kind, allowed) {
+  return sessionByKey(sha(token), kind, allowed);
+}
+
+// The same, by the stored key (the token's hash).
+function sessionByKey(key, kind, allowed) {
+  const s = Object.hasOwn(ctx.data.sessions, key) ? ctx.data.sessions[key] : null;
+  if (!s || s.kind !== kind) return null;
+  if (s.expires < Date.now() || !allowed(s.email)) {
+    delete ctx.data.sessions[key];
     ctx.saveState();
     return null;
   }
-  return s;
+  return { key, session: s };
+}
+
+function endSession(key) {
+  if (!Object.hasOwn(ctx.data.sessions, key)) return;
+  delete ctx.data.sessions[key];
+  ctx.saveState();
 }
 
 function sameSite(req) {
@@ -334,43 +419,17 @@ async function handle(req, res) {
   if (req.method === 'POST' && route === 'login') {
     const body = await ctx.readBody(req);
     const email = ctx.cleanText(body.email, 120, true).toLowerCase();
-    const ipKey = ctx.hashIp(ctx.clientIp(req));
-    const hits = (loginLog[ipKey] || []).filter(t => Date.now() - t < 3600000);
-    loginLog[ipKey] = hits;
-    if (hits.length >= 10) return json(res, 429, { error: 'Too many tries — wait a little and try again.' });
-    hits.push(Date.now());
-    // Per address too, from any number of connections: at most 3 links an
-    // hour and 10 a day, so nobody can flood an admin's inbox. A connection
-    // this admin has signed in from before isn't held to that, so someone
-    // else using up the allowance can't keep them out.
-    const sent = (linkLog[email] || []).filter(t => Date.now() - t < 24 * 3600000);
-    const lastHour = sent.filter(t => Date.now() - t < 3600000).length;
-    const known = isAdmin(email) && (ctx.data.signIns[email]?.ips || []).includes(ipKey);
-    if (!isAdmin(email)) {
+    const r = await sendSignInLink(req, email, {
+      purpose: 'admin', allowed: isAdmin, path: '/public/admin/verify',
+      subject: `Sign in to the ${ctx.BRAND_NAME} admin`, what: 'the forum admin',
+    });
+    if (r.status === 403) {
       console.log(`admin: sign-in asked for a non-admin address ${email.replace(/^(.).*(@.*)$/, '$1…$2')}`);
       return json(res, 403, { error: `${email || 'That'} isn’t an admin address. Check it for a typo.` });
     }
-    if (!known && (lastHour >= 3 || sent.length >= 10)) {
-      return json(res, 429, { error: 'Several sign-in links went to that address recently. Use the newest one, or try again later.' });
-    }
-    {
-      linkLog[email] = [...sent, Date.now()];
-      const token = crypto.randomBytes(24).toString('base64url');
-      links.set(sha(token), { email, created: Date.now() });
-      const link = `${ctx.PUBLIC_URL}/public/admin/verify?t=${token}`;
-      const ok = await ctx.sendEmail(email, `Sign in to the ${ctx.BRAND_NAME} admin`,
-        `Open this link to sign in to the forum admin:\n\n${link}\n\nIt works once, for 15 minutes. If you didn't ask for it, ignore this email.\n\n—\n${ctx.BRAND_NAME} · ${ctx.PUBLIC_URL}`,
-        null, null,
-        ctx.emailShell('Sign in to the forum admin',
-          ctx.emailButton('Sign in →', link)
-          + `<p style="margin:16px 0 0;font-size:13px;color:#8a887f;">It works once, for 15 minutes. If you didn't ask for it, ignore this email.</p>`));
-      if (!ok) {
-        links.delete(sha(token));
-        console.error(`admin: sign-in email to ${email} failed`);
-        return json(res, 502, { error: 'Couldn’t send the email just now — please try again shortly.' });
-      }
-      console.log(`admin: sign-in link sent to ${email}`);
-    }
+    if (r.status === 502) console.error(`admin: sign-in email to ${email} failed`);
+    if (r.status !== 200) return json(res, r.status, { error: r.error });
+    console.log(`admin: sign-in link sent to ${email}`);
     return json(res, 200, { ok: true, email });
   }
 
@@ -379,10 +438,9 @@ async function handle(req, res) {
   // would otherwise use up the one-time link, and be signed in themselves.
   if ((req.method === 'GET' || req.method === 'POST') && route === 'verify') {
     const t = q.get('t') || '';
-    const key = sha(t);
-    const l = links.get(key);
-    if (!l || Date.now() - l.created > LINK_TTL || !isAdmin(l.email)) {
-      links.delete(key);
+    const l = peekLink(t, 'admin');
+    if (!l || !isAdmin(l.email)) {
+      if (l) takeLink(t, 'admin');
       res.writeHead(302, { Location: '/admin?link=expired' });
       res.end();
       return true;
@@ -394,12 +452,8 @@ async function handle(req, res) {
       return true;
     }
     if (!sameSite(req)) return json(res, 403, { error: 'This browser didn’t say where the sign-in came from. Open the link from your email in your usual browser.' });
-    links.delete(key);
-    const token = crypto.randomBytes(32).toString('base64url');
-    ctx.data.sessions[sha(token)] = { email: l.email, created: Date.now(), expires: Date.now() + SESSION_TTL };
-    const ip = ctx.hashIp(ctx.clientIp(req));
-    ctx.data.signIns[l.email] = { ts: Date.now(), ips: [ip, ...(ctx.data.signIns[l.email]?.ips || []).filter(k => k !== ip)].slice(0, 5) };
-    ctx.saveState();
+    takeLink(t, 'admin');
+    const token = startSession(req, l.email);
     console.log(`admin: ${l.email} signed in`);
     res.writeHead(303, {
       Location: '/admin',
@@ -418,8 +472,7 @@ async function handle(req, res) {
     if (req.method === 'GET' && route === 'me') return json(res, 200, { email: session.email, owner: isOwner(session.email) });
 
     if (req.method === 'POST' && route === 'logout') {
-      delete ctx.data.sessions[sha(cookieOf(req, 'forum_admin'))];
-      ctx.saveState();
+      endSession(sha(cookieOf(req, 'forum_admin')));
       return json(res, 200, { ok: true }, { 'Set-Cookie': 'forum_admin=; Path=/public/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0' });
     }
 
@@ -681,4 +734,8 @@ function init(c) {
   return module.exports;
 }
 
-module.exports = { init, handle, isAdmin: (email) => !!email && isAdmin(email) };
+module.exports = {
+  init, handle, isAdmin: (email) => !!email && isAdmin(email),
+  // For the Polis console's sign-in (server/oidc.js).
+  signIn: { sendLink: sendSignInLink, peekLink, takeLink, startSession, findSession, sessionByKey, endSession, sameSite, cookieOf, validEmail, SESSION_TTL },
+};

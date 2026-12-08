@@ -25,7 +25,9 @@ async function listen(server) {
   return server.address().port;
 }
 
-async function startStack({ topics = [{ conversation_id: 'abc123', topic: 'Pigeons in the park', description: 'Feed them or not?' }] } = {}) {
+// env(base): more hub settings; mail: write emails to an outbox (mails());
+// pages: { '/path': html } served as they are (stand-ins for other apps).
+async function startStack({ topics = [{ conversation_id: 'abc123', topic: 'Pigeons in the park', description: 'Feed them or not?' }], env = () => ({}), mail = false, pages = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forum-stack-'));
   const polis = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -55,7 +57,8 @@ async function startStack({ topics = [{ conversation_id: 'abc123', topic: 'Pigeo
     env: { ...process.env, PORT: String(realHubPort), STATE_FILE: statePath, POLIS_JWT_KEY: keyPath,
       POLIS_PETITIONS_DIR: path.join(dir, 'petitions'), IP_SALT_FILE: path.join(dir, 'salt'),
       POLIS_PUBLIC_URL: base, POLIS_API_URL: `http://127.0.0.1:${polisPort}`, POLIS_PUSH_TEST_OUTBOX: outbox,
-      MAILGUN_API_KEY: '', MAILGUN_DOMAIN: '', POLIS_WHATSAPP: '' },
+      MAILGUN_API_KEY: '', MAILGUN_DOMAIN: '', POLIS_WHATSAPP: '',
+      ...(mail ? { POLIS_MAIL_TEST_OUTBOX: path.join(dir, 'mail.jsonl') } : {}), ...env(base) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -86,6 +89,11 @@ async function startStack({ topics = [{ conversation_id: 'abc123', topic: 'Pigeo
   front.on('request', (req, res) => {
     const p = req.url.split('?')[0];
     if (p === '/') return serveFile(res, 'landing.html');
+    if (Object.hasOwn(pages, p)) {
+      res.writeHead(200, { 'Content-Type': p.endsWith('.js') ? 'application/javascript' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(pages[p]);
+    }
+    if (p.startsWith('/oidc/')) return toHub(req, res);
     if (p.startsWith('/public/') || p.startsWith('/t/') || /^\/[a-z0-9-]+$/.test(p)) return toHub(req, res);
     if (p.startsWith('/api/v3/')) {
       const up = http.request({ host: '127.0.0.1', port: polisPort, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
@@ -97,6 +105,7 @@ async function startStack({ topics = [{ conversation_id: 'abc123', topic: 'Pigeo
   return {
     base,
     state: () => JSON.parse(fs.readFileSync(statePath, 'utf8')),
+    mails: () => (fs.existsSync(path.join(dir, 'mail.jsonl')) ? fs.readFileSync(path.join(dir, 'mail.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []),
     pushes: () => (fs.existsSync(outbox) ? fs.readFileSync(outbox, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []),
     log: () => log,
     async stop() {

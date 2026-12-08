@@ -4,8 +4,8 @@ A forum has two kinds of settings:
 
 - **The site config** (JSON, `config/site.example.json`): the words, links
   and plug-ins of the public pages. `bin/build-web.js` reads it to build the
-  pages; the hub reads its `petitions` section when `FORUM_SITE_CONFIG`
-  points at it.
+  pages; the hub reads its `petitions` and `oidc` sections when
+  `FORUM_SITE_CONFIG` points at it.
 - **The hub's environment** (`deploy/community-forum.service.example`):
   addresses, keys, email, plug-ins.
 
@@ -35,6 +35,7 @@ A forum has two kinds of settings:
 | `legal.petitionsTerms` | generic | HTML: the terms' paragraph on what petitions here are not. Name the laws and the clerk of your place. |
 | `petitions` | `{}` | Community Petitions' own site settings ([its configuration](https://github.com/keptlive/community-petitions/blob/main/docs/configuration.md)): `place`, `authority`, `examples`, `legal`. The forum fills in the name, header, links and sign-in. |
 | `petitionsModule` | the npm package | The community-petitions folder, for building `petitions.html` (or `--petitions` on the command line). |
+| `oidc` | off | The hub as the Polis console's sign-in provider: `{ "enabled": true, "clientId", "audience", "redirectUris", "postLogoutRedirectUris", "extraEmails" }`. Read by the hub only. Every setting, and the Polis side: [self-hosted sign-in](self-hosted-sign-in.md). |
 
 `paths` (defaults): `discussions` `/`, `calendar` `/calendar`, `petitions`
 `/petitions`, `mission` `/mission`, `privacy` `/privacy`, `tos` `/tos`. The
@@ -75,10 +76,13 @@ missing setting stops the build instead of showing "undefined".
 | `FORUM_PETITIONS` | off | `on` (the npm package) or the community-petitions folder. |
 | `POLIS_PETITIONS_DIR` | `petitions/` next to the hub | The petitions' private data folder. |
 | `POLIS_PETITION_PLACE` | none | The place petitions default to, if the site config's `petitions.place` is not set. |
-| `FORUM_SITE_CONFIG` | none | The site config file; the hub uses its `storagePrefix` and `petitions` sections. |
+| `FORUM_SITE_CONFIG` | none | The site config file; the hub uses its `storagePrefix`, `petitions` and `oidc` sections. |
+| `FORUM_OIDC_KEY` | `oidc-key.pem` next to the state file | With `oidc` on: the private key the hub signs the Polis console's tokens with, made on first start (mode 600). Never the participant key (`POLIS_JWT_KEY`). A file named like it with `.previous.pem` (`oidc-key.previous.pem`) is published too, for a key rotation ([self-hosted sign-in](self-hosted-sign-in.md)). |
+| `FORUM_OIDC_DEV_HTTP` | off | `1`: allow an `http://` issuer and redirect addresses for the console's sign-in. Local tests only. |
 | `FORUM_CALENDAR` | off | Community Calendar's forum adapter, e.g. `/opt/community-calendar/integrations/community-forum.cjs`. |
 | `FORUM_CALENDAR_DIR` | the calendar's own default | The calendar's data folder. |
 | `POLIS_WHATSAPP` | off | `on` brings back the WhatsApp bridge (`docs/whatsapp-bridge.md`). |
 | `FORUM_NO_TIMERS` | off | `1`: no background work (statement checks, reminders, the calendar's collectors). For a copy that must send nothing. The hub refuses to start if the old names `NEWS_MIGRATION_STAGING` or `NEWS_MIGRATION_READONLY` are set. |
 | `FORUM_READONLY` | off | `1`: every change is refused with 503, during a move. |
 | `POLIS_MAIL_TEST_OUTBOX`, `POLIS_PUSH_TEST_OUTBOX` | none | Tests only: write emails and pushes to a file instead of sending them. |
+| `FORUM_OIDC_TEST_CODE_TTL_MS` | 60000 | Tests only: how long a console sign-in code works. |

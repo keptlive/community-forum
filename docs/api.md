@@ -87,6 +87,18 @@ the addresses in `POLIS_ADMIN_EMAILS` and the admins they add.
   Community Calendar
   ([its docs](https://github.com/keptlive/community-calendar/blob/main/docs/host-integration.md)).
 
+## The Polis console's sign-in (`/oidc/*`, optional)
+
+With the site config's `oidc` section on, the hub is an OpenID Connect
+provider for the Polis admin console, under the issuer
+`<POLIS_PUBLIC_URL origin>/oidc`: discovery
+(`/oidc/.well-known/openid-configuration`), `/oidc/jwks`,
+`/oidc/authorize` (code flow, PKCE S256), `/oidc/signin` and
+`/oidc/verify` (the emailed link), `/oidc/token`, `/oidc/userinfo` and
+`/oidc/logout`. nginx passes `/oidc/` to the hub like `/public/`. Off,
+every `/oidc/` address answers 404. Details:
+[self-hosted sign-in](self-hosted-sign-in.md#endpoints).
+
 ## Loopback-only (never expose)
 
 The `/wa/*` routes exist only with `POLIS_WHATSAPP=on`.

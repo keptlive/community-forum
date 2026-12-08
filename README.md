@@ -19,7 +19,10 @@ repository is MIT): **[keptlive/polis, branch `keptlive`](https://github.com/kep
 (see `patches/README.md`). Every page's footer links there ("Source",
 the `sourceUrl` setting), as the AGPL asks of a modified Polis. The stock Polis admin console
 stays available (behind its own login) for moderation, next to the forum's
-own admin page.
+own admin page. Its login can be an outside OpenID Connect provider such as
+Auth0, or the hub itself: the forum's admins then sign in to the console
+with an emailed link, and no login company is needed
+([self-hosted sign-in](docs/self-hosted-sign-in.md)).
 
 ## What is here
 
@@ -27,6 +30,7 @@ own admin page.
 |---|---|
 | `server/polis-server.js` | The hub: a Node service (no dependencies) that proxies the Polis REST API with a self-signed admin JWT, exposes a small public API, keeps accounts, and sends notifications (Web Push and Mailgun email) |
 | `server/admin.js` | The admin page's API (`/public/admin/*`): switches, topics and moderation, people, announcements, petitions, bug reports |
+| `server/oidc.js` | Optional: the hub as the Polis console's OpenID Connect provider (`/oidc/*`), signing the forum's admins in with the admin page's emailed link |
 | `server/push.js` | Web Push with Node's `crypto`: VAPID (RFC 8292), payload encryption (RFC 8291), push-service allowlist |
 | `server/petitions-host.js` | Loads Community Petitions when `FORUM_PETITIONS` is set, and connects it to the forum's accounts, email, push and settings |
 | `server/whatsapp.js` | WhatsApp voting bridge, loaded only with `POLIS_WHATSAPP=on` |
@@ -34,7 +38,7 @@ own admin page.
 | `bin/build-web.js` | Builds the site from `web/` and a site config, for nginx to serve |
 | `config/site.example.json` | Every site setting, for the made-up town of Riverton |
 | `deploy/` | nginx vhost, rate limits, systemd unit, Polis compose override |
-| `docs/` | [Configuration](docs/configuration.md), [plug-ins](docs/plugins.md), [hub API](docs/api.md), [WhatsApp bridge](docs/whatsapp-bridge.md) |
+| `docs/` | [Configuration](docs/configuration.md), [plug-ins](docs/plugins.md), [hub API](docs/api.md), [self-hosted sign-in for the Polis console](docs/self-hosted-sign-in.md), [WhatsApp bridge](docs/whatsapp-bridge.md) |
 | `patches/README.md` | Where the Polis changes are: the fork |
 | `test/` | `node --test test/*.test.cjs`; `test/browser/e2e.cjs` drives the page in Chromium (needs `playwright-core`) |
 
@@ -46,6 +50,7 @@ internet ── nginx (TLS)
    ├── /public/…               → hub :9876              (public API, rate-limited)
    ├── /<topic-slug>, /t/…     → hub → the page or Polis (X-Accel-Redirect)
    ├── /petitions, /p/…        → hub → Community Petitions   (plug-in)
+   ├── /oidc/…                 → hub: the Polis console's sign-in (optional)
    ├── /alpha/, /_astro/       → Polis participation client (topic pages)
    └── everything else         → Polis server :5000     (REST API, admin console)
 
@@ -85,9 +90,14 @@ results.
 6. **Plug-ins (optional).** Petitions and the calendar:
    [docs/plugins.md](docs/plugins.md). WhatsApp:
    [docs/whatsapp-bridge.md](docs/whatsapp-bridge.md).
+7. **The Polis console's sign-in.** Point Polis's `AUTH_*` settings at an
+   OIDC provider such as Auth0, or turn on the hub's own
+   ([docs/self-hosted-sign-in.md](docs/self-hosted-sign-in.md), which also
+   covers moving a site over from Auth0).
 
 The hub makes its VAPID key pair (`vapid.json`), address salt (`ip-salt`)
-and link key (`link-secret`) next to the state file on first start.
+and link key (`link-secret`) next to the state file on first start, and,
+with the Polis console's sign-in on, its signing key (`oidc-key.pem`).
 
 ## Security notes
 
@@ -96,9 +106,9 @@ and link key (`link-secret`) next to the state file on first start.
   The `/wa/*` and loopback admin routes handle phone numbers and
   unauthenticated actions and must never be reachable from the internet.
 - `voting-state.json` (accounts, contacts, devices, creator keys),
-  `jwt-private.pem`, `vapid.json`, `ip-salt`, `link-secret` and the
-  petitions folder are runtime secrets or private data: all gitignored;
-  never commit them. Back up `vapid.json`: browsers bind every subscription
+  `jwt-private.pem`, `oidc-key.pem` (the console's sign-in, when on),
+  `vapid.json`, `ip-salt`, `link-secret` and the petitions folder are
+  runtime secrets or private data: all gitignored; never commit them. Back up `vapid.json`: browsers bind every subscription
   to that key, so losing it silently ends them all.
 - Visitors' IP addresses are reduced to salted hashes on arrival.
 - Push subscriptions are accepted only for the browsers' own push services
@@ -121,6 +131,8 @@ instead). `FORBIDDEN_WORDS="one,two"` also checks that no built page carries
 those words (for example the names of the site you adapted it from). `test/browser/e2e.cjs` drives the built page in Chromium as an
 Android phone, an iPhone, a Home Screen app and an in-app browser:
 `PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node test/browser/e2e.cjs`.
+`test/browser/oidc-e2e.cjs` signs in to a stand-in for the Polis console
+with the real oidc-client-ts (`OIDC_CLIENT_TS=/path/to/oidc-client-ts/dist/browser/oidc-client-ts.min.js`).
 
 ## License
 

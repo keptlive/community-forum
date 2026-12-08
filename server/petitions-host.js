@@ -132,4 +132,5 @@ function load(hub) {
   });
 }
 
-module.exports = { load };
+// siteConfig: also read by the hub for its "oidc" section (server/oidc.js).
+module.exports = { load, siteConfig };

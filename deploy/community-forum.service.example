@@ -47,6 +47,9 @@ Environment=MAILGUN_DOMAIN=mg.example.org
 # Environment=FORUM_CALENDAR_DIR=/var/lib/community-forum/calendar
 # The site config bin/build-web.js reads (the petitions section is used here too)
 # Environment=FORUM_SITE_CONFIG=/etc/community-forum/site.json
+# The Polis console's sign-in by the hub: the site config's "oidc" section
+# (docs/self-hosted-sign-in.md). Its signing key, made on first start:
+# Environment=FORUM_OIDC_KEY=/opt/community-forum/server/oidc-key.pem
 # WhatsApp bridge (off unless set; see docs/whatsapp-bridge.md)
 # Environment=POLIS_WHATSAPP=on
 
