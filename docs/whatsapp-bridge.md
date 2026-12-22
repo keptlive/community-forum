@@ -11,6 +11,11 @@ reports) as needed. Off, the `/wa/*` routes don't exist, nothing is queued,
 and WhatsApp numbers already on accounts are kept but not used. Queued
 messages older than a day are dropped rather than delivered late.
 
+The hub answers these routes only to a caller that sends its local key: the
+contents of `local-key`, next to the state file, in the `X-Forum-Local-Key`
+header of every request below, and of the group reports the bot sends to the
+`webhookUrl` and `reportUrl` it is given.
+
 Three integration points:
 
 ## 1. Inbound DMs
@@ -19,11 +24,12 @@ Forward a user's DM to the hub and send back the responses:
 
 ```js
 const POLIS_BASE = 'http://localhost:9876';
+const KEY = { 'X-Forum-Local-Key': fs.readFileSync('/opt/community-forum/server/local-key', 'utf8').trim() };
 const POLIS_ENTRY = /^(topics|vote|voting)$/i;
 
 async function polisSessionActive(phone) {
   try {
-    const r = await fetch(`${POLIS_BASE}/wa/state/${encodeURIComponent(phone)}`);
+    const r = await fetch(`${POLIS_BASE}/wa/state/${encodeURIComponent(phone)}`, { headers: KEY });
     const s = await r.json();
     return !!(s && (s.zinvite || (s.phase && s.phase !== 'idle')));
   } catch { return false; }
@@ -34,7 +40,7 @@ async function polisSessionActive(phone) {
 if (POLIS_ENTRY.test(text.trim()) || await polisSessionActive(phone)) {
   const r = await fetch(`${POLIS_BASE}/wa/dm`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...KEY },
     body: JSON.stringify({ phone, name, text }),
   });
   const { responses } = await r.json();
@@ -52,7 +58,7 @@ Poll the hub's queue from the component that can send DMs:
 
 ```js
 const { notifications } = await (await fetch(
-  `${POLIS_BASE}/wa/pending-notifications`)).json();
+  `${POLIS_BASE}/wa/pending-notifications`, { headers: KEY })).json();
 for (const n of notifications) sendWhatsAppDM(n.phone, n.text);
 ```
 

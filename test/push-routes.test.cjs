@@ -153,26 +153,26 @@ test('confirming an email that already has an account folds the phone-only accou
   const dev = (b, id) => ({ id, endpoint: b.subscription.endpoint, p256dh: b.subscription.keys.p256dh, auth: b.subscription.keys.auth, platform: 'other', created: '2026-10-01T00:00:00.000Z' });
   const state = {
     webAccounts: {
-      older: { name: 'Maria', email: 'maria@example.org', emailVerified: true, verified: true, channel: 'email', contact: 'maria@example.org',
+      olderAccount00001: { name: 'Maria', email: 'maria@example.org', emailVerified: true, verified: true, channel: 'email', contact: 'maria@example.org',
         subs: ['abc123'], allTopics: false, xid: 'web:11111111-1111-4111-8111-111111111111', devices: [dev(desktop, 'desk')] },
-      phoneonly: { name: '', email: null, emailVerified: false, whatsappVerified: false, verified: true, channel: 'push', contact: null,
+      phoneOnlyAccount1: { name: '', email: null, emailVerified: false, whatsappVerified: false, verified: true, channel: 'push', contact: null,
         subs: ['def456'], allTopics: true, xid: 'web:22222222-2222-4222-8222-222222222222', devices: [dev(phone, 'phone')] },
     },
     pendingVerifications: {
-      claim1: { targetAccountId: 'phoneonly', contacts: [{ channel: 'email', contact: 'maria@example.org', token: 'tok-1' }], created: Date.now(), verified: false },
+      claim1: { targetAccountId: 'phoneOnlyAccount1', contacts: [{ channel: 'email', contact: 'maria@example.org', token: 'tok-1' }], created: Date.now(), verified: false },
     },
   };
   const hub = await startHub(t, { state, polis: fakePolis });
   assert.equal((await fetch(hub.base + '/public/verify?token=tok-1')).status, 200);
   const s = hub.readState();
-  assert.equal(s.webAccounts.phoneonly, undefined, 'the minutes-old account is the one that goes');
-  const kept = s.webAccounts.older;
+  assert.equal(s.webAccounts.phoneOnlyAccount1, undefined, 'the minutes-old account is the one that goes');
+  const kept = s.webAccounts.olderAccount00001;
   assert.equal(kept.xid, 'web:11111111-1111-4111-8111-111111111111', 'the vote history stays with the older account');
-  assert.deepEqual(kept.devices.map((d) => d.id), ['desk', 'phone'], 'both devices on the kept account');
-  assert.deepEqual(kept.subs.sort(), ['abc123', 'def456']);
+  assert.deepEqual(kept.devices.map((d) => d.endpoint), [desktop, phone].map((b) => b.subscription.endpoint), 'both devices on the kept account');
+  assert.deepEqual([...kept.subs].sort(), ['abc123', 'def456']);
   assert.equal(kept.allTopics, true);
   const claim = await (await fetch(hub.base + '/public/claim?claim=claim1')).json();
-  assert.equal(claim.accountId, 'older', 'the phone is handed the kept account');
+  assert.equal(claim.accountId, 'olderAccount00001', 'the phone is handed the kept account');
 });
 
 test('a subscription on an account is only taken with its own keys; an unknown account is refused', async (t) => {

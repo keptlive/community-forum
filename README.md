@@ -7,8 +7,11 @@ login. Polis maps where people agree. Optional passwordless accounts get
 updates on the topics they follow, as a notification on their phone or
 computer (Web Push, no app) or by email, and can vote from the email itself.
 
-Two optional plug-ins, each its own project:
+Three optional plug-ins, each its own project:
 
+- **Members** ([community-notify](https://github.com/keptlive/community-notify)):
+  the accounts and their devices in a store other parts of the site can use too
+  ([members](docs/members.md)). Without it, the hub keeps them itself.
 - **Petitions** ([community-petitions](https://github.com/keptlive/community-petitions)):
   attributed public petitions, signed online or on paper.
 - **Calendar** ([community-calendar](https://github.com/keptlive/community-calendar)):
@@ -102,12 +105,14 @@ with the Polis console's sign-in on, its signing key (`oidc-key.pem`).
 ## Security notes
 
 - The hub binds `127.0.0.1` only. nginx marks every request it passes with
-  `X-External-Request: 1`, and the hub then answers only its public routes.
-  The `/wa/*` and loopback admin routes handle phone numbers and
-  unauthenticated actions and must never be reachable from the internet.
+  `X-External-Request: 1`. The `/wa/*` and local admin routes handle phone
+  numbers and act without a sign-in: the hub answers them only to a caller on
+  the same machine that sends the key in `local-key`, so a proxy that forgets
+  the mark exposes nothing.
 - `voting-state.json` (accounts, contacts, devices, creator keys),
   `jwt-private.pem`, `oidc-key.pem` (the console's sign-in, when on),
-  `vapid.json`, `ip-salt`, `link-secret` and the petitions folder are
+  `vapid.json`, `ip-salt`, `link-secret`, `local-key`, and the petitions and
+  members folders are
   runtime secrets or private data: all gitignored; never commit them. Back up `vapid.json`: browsers bind every subscription
   to that key, so losing it silently ends them all.
 - Visitors' IP addresses are reduced to salted hashes on arrival.
@@ -124,7 +129,9 @@ with the Polis console's sign-in on, its signing key (`oidc-key.pem`).
 node --test --test-concurrency=1 test/*.test.cjs
 ```
 
-The tests start the real hub against a fake Polis. The petitions tests run
+The tests start the real hub against a fake Polis. With
+`FORUM_TEST_MEMBERS=1` they run with the accounts in Community Notify
+(`../community-notify`, or `FORUM_TEST_NOTIFY`). The petitions tests run
 when `../community-petitions` is next to this repository, and are skipped
 otherwise (with `FORUM_TEST_REQUIRE_PETITIONS=1`, as in CI, they fail
 instead). `FORBIDDEN_WORDS="one,two"` also checks that no built page carries

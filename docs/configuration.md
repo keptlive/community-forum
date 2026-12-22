@@ -4,7 +4,7 @@ A forum has two kinds of settings:
 
 - **The site config** (JSON, `config/site.example.json`): the words, links
   and plug-ins of the public pages. `bin/build-web.js` reads it to build the
-  pages; the hub reads its `petitions` and `oidc` sections when
+  pages; the hub reads parts of it (`storagePrefix`, `paths.discussions`, `petitions`, `oidc`) when
   `FORUM_SITE_CONFIG` points at it.
 - **The hub's environment** (`deploy/community-forum.service.example`):
   addresses, keys, email, plug-ins.
@@ -72,11 +72,14 @@ missing setting stops the build instead of showing "undefined".
 | `MAILGUN_API_KEY`, `MAILGUN_DOMAIN` | none | Email. Without them no email is sent. |
 | `EMAIL_FROM` | `BRAND_NAME <forum@MAILGUN_DOMAIN>` | The sender. |
 | `POLIS_BUG_EMAIL` | none | Where bug reports are also emailed. |
-| `POLIS_VAPID_FILE`, `POLIS_VAPID_SUBJECT` | `vapid.json` next to the state file, `POLIS_PUBLIC_URL` | Web Push keys and contact. |
+| `POLIS_VAPID_FILE`, `POLIS_VAPID_SUBJECT` | `vapid.json` next to the state file (in `FORUM_MEMBERS_DIR` with `FORUM_MEMBERS`), `POLIS_PUBLIC_URL` | Web Push keys and contact. |
+| `FORUM_LOCAL_KEY_FILE` | `local-key` next to the state file | The key programs on this machine send to use the hub's local routes ([API](api.md#local-programs-only-never-expose)). Made on first start. |
+| `FORUM_MEMBERS` | off | `on` (the npm package) or the community-notify folder: keep the accounts in Community Notify ([members](members.md)). |
+| `FORUM_MEMBERS_DIR` | `members/` next to the state file | Community Notify's private data folder. |
 | `FORUM_PETITIONS` | off | `on` (the npm package) or the community-petitions folder. |
 | `POLIS_PETITIONS_DIR` | `petitions/` next to the hub | The petitions' private data folder. |
 | `POLIS_PETITION_PLACE` | none | The place petitions default to, if the site config's `petitions.place` is not set. |
-| `FORUM_SITE_CONFIG` | none | The site config file; the hub uses its `storagePrefix`, `petitions` and `oidc` sections. |
+| `FORUM_SITE_CONFIG` | none | The site config file; the hub uses its `storagePrefix`, `paths.discussions` (where sign-in links open), `petitions` and `oidc` sections. |
 | `FORUM_OIDC_KEY` | `oidc-key.pem` next to the state file | With `oidc` on: the private key the hub signs the Polis console's tokens with, made on first start (mode 600). Never the participant key (`POLIS_JWT_KEY`). A file named like it with `.previous.pem` (`oidc-key.previous.pem`) is published too, for a key rotation ([self-hosted sign-in](self-hosted-sign-in.md)). |
 | `FORUM_OIDC_DEV_HTTP` | off | `1`: allow an `http://` issuer and redirect addresses for the console's sign-in. Local tests only. |
 | `FORUM_CALENDAR` | off | Community Calendar's forum adapter, e.g. `/opt/community-calendar/integrations/community-forum.cjs`. |

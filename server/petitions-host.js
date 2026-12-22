@@ -48,7 +48,8 @@ function load(hub) {
   // one-off note), then WhatsApp when the bridge is on, then the account's
   // devices unless the message is for email only.
   async function emailTo(accountId, acct, m) {
-    const to = acct && hub.acctEmail(acct);
+    // A one-off note about the member's own petition, or an update they can stop.
+    const to = acct && (m.email && m.email.unsubscribe === false ? hub.acctEmail(acct) : hub.updatesEmail(acct));
     if (!m.email || !to) return false;
     const unsub = m.email.unsubscribe === false ? null : hub.unsubscribeLink(accountId, null);
     return hub.sendEmail(
@@ -66,7 +67,7 @@ function load(hub) {
     if (phone) hub.queueWa({ phone, text: m.chat });
   }
   async function pushTo(accountId, acct, m) {
-    if (m.push === false) return 0;
+    if (m.push === false || !hub.updatesPush(acct)) return 0;
     return hub.pushToAccount(accountId, acct, { title: m.title, body: m.body, url: m.url, tag: m.tag });
   }
 

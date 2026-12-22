@@ -37,6 +37,11 @@ function validKeys(p256dh, auth) {
   try { probe.computeSecret(key); return true; } catch { return false; }
 }
 
+// One spelling per endpoint, the one a URL parser gives. Null if it isn't a URL.
+function normalEndpoint(endpoint) {
+  try { return new URL(endpoint).href; } catch { return null; }
+}
+
 function validSubscription(sub) {
   if (!sub || typeof sub.endpoint !== 'string' || sub.endpoint.length > 1024) return false;
   if (!sub.keys || !validKeys(sub.keys.p256dh, sub.keys.auth)) return false;
@@ -202,4 +207,4 @@ function createPush({ keyFile, subject, outbox }) {
   return { publicKey: keys.publicKey, send, fanout };
 }
 
-module.exports = { createPush, validSubscription, validKeys, platformOf, encrypt, topicHeader, payloadOf, vapidSigner, loadVapid };
+module.exports = { createPush, normalEndpoint, validSubscription, validKeys, platformOf, encrypt, topicHeader, payloadOf, vapidSigner, loadVapid };

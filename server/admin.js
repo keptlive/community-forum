@@ -214,7 +214,7 @@ async function allTopics(fresh) {
     const ts = ctx.topicSettings()[z] || {};
     return {
       zinvite: z, topic: c.topic, description: c.description || '',
-      open: !!c.is_active, review: !!c.strict_moderation,
+      open: !!c.is_active, review: !!c.strict_moderation, hidden: ts.hidden === true,
       statementsOpen: ts.statements !== false, results: ts.results !== false,
       participants: c.participant_count || 0, statements, waiting,
       followers: ctx.accountsFollowing(z).length,
@@ -322,8 +322,8 @@ function audienceOf(body) {
     : Object.entries(accounts).filter(([, a]) => a.verified !== false && (a.allTopics || (a.subs || []).length));
   let devices = 0, emails = 0;
   for (const [, a] of list) {
-    if (body.push !== false && ctx.setting('push')) devices += (a.devices || []).length;
-    if (body.email && ctx.acctEmail(a)) emails++;
+    if (body.push !== false && ctx.setting('push') && ctx.updatesPush(a)) devices += (a.devices || []).length;
+    if (body.email && ctx.updatesEmail(a)) emails++;
   }
   return { list, people: list.length, devices, emails };
 }
@@ -353,8 +353,8 @@ async function sendAnnouncement(list, { title, text, url, body, by }) {
   const tag = `announce-${Date.now().toString(36)}`;
   let pushed = 0, emailed = 0;
   for (const [id, a] of list) {
-    if (body.push !== false) pushed += await ctx.pushToAccount(id, a, { title, body: text, url, tag });
-    const em = body.email && ctx.acctEmail(a);
+    if (body.push !== false && ctx.updatesPush(a)) pushed += await ctx.pushToAccount(id, a, { title, body: text, url, tag });
+    const em = body.email && ctx.updatesEmail(a);
     if (em) {
       const unsub = ctx.unsubscribeLink(id, null);
       const ok = await ctx.sendEmail(em, title,
@@ -592,6 +592,25 @@ async function handle(req, res) {
       topicsCache = null;
       console.log(`admin: ${added} statement(s) added to ${z} by ${session.email}`);
       return json(res, 200, { added, repeated, failed: list.length - added - repeated, topic: await topicDetail(z) });
+    }
+
+    if (req.method === 'POST' && route === 'topic-visibility') {
+      const { zinvite: z, hidden } = body;
+      if (typeof z !== 'string' || !/^[a-z0-9]+$/.test(z) || typeof hidden !== 'boolean') {
+        return json(res, 400, { error: 'Choose a topic and whether to hide it.' });
+      }
+      const topics = await allTopics();
+      if (!topics.some(t => t.zinvite === z)) return json(res, 404, { error: 'No such topic.' });
+      const settings = ctx.topicSettings();
+      const previous = settings[z];
+      settings[z] = { ...previous, hidden };
+      if (!ctx.saveState()) {
+        if (previous) settings[z] = previous;
+        else delete settings[z];
+        return json(res, 500, { error: 'Visibility could not be saved. Try again.' });
+      }
+      topicsCache = null;
+      return json(res, 200, { zinvite: z, hidden });
     }
 
     if (req.method === 'POST' && route === 'topic-create') {

@@ -40,7 +40,7 @@ test('switched on: voting by DM works end to end and stale queue items are dropp
   const hub = await startHub(t, { state: STATE, polis: fakePolis, env: { POLIS_WHATSAPP: 'on' } });
   assert.match(hub.log(), /WhatsApp bridge ON/);
   const say = async (text) => {
-    const r = await hub.post('/wa/dm', { phone: '15555550123', name: 'Maria', text });
+    const r = await hub.post('/wa/dm', { phone: '15555550123', name: 'Maria', text }, hub.local);
     assert.equal(r.status, 200);
     const { responses } = await r.json();
     const all = responses.map((x) => x.text).join('\n');
@@ -53,11 +53,12 @@ test('switched on: voting by DM works end to end and stale queue items are dropp
   const vote = hub.calls.find((c) => c.url.startsWith('/api/v3/votes'));
   assert.equal(vote.body.vote, -1, 'a = agree = -1 in Polis');
   // The pre-shutdown backlog has no timestamp: dropped, not delivered weeks late.
-  const drained = await (await fetch(hub.base + '/wa/pending-notifications')).json();
+  const drained = await (await fetch(hub.base + '/wa/pending-notifications', { headers: hub.local })).json();
   assert.deepEqual(drained.notifications, []);
   // Fresh items go through.
-  assert.equal((await hub.post('/wa/notify', { phone: '15555550123', text: 'hello' })).status, 200);
-  const fresh = await (await fetch(hub.base + '/wa/pending-notifications')).json();
+  assert.equal((await hub.post('/wa/notify', { phone: '15555550123', text: 'hello' }, hub.local)).status, 200);
+  const fresh = await (await fetch(hub.base + '/wa/pending-notifications', { headers: hub.local })).json();
+  assert.equal((await fetch(hub.base + '/wa/pending-notifications')).status, 404, 'without the local key');
   assert.equal(fresh.notifications.length, 1);
   assert.equal(fresh.notifications[0].text, 'hello');
   assert.ok(fresh.notifications[0].ts);

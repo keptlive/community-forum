@@ -2,8 +2,9 @@
 // Community Forum hub: the public API of a Polis-based discussion site.
 // Proxies requests through Polis's own REST API with its own admin JWT, keeps
 // accounts and notification settings, sends Web Push and email, and loads the
-// optional plug-ins: Community Petitions (FORUM_PETITIONS), Community Calendar
-// (FORUM_CALENDAR) and the WhatsApp bridge (POLIS_WHATSAPP=on).
+// optional plug-ins: Community Notify for the accounts (FORUM_MEMBERS),
+// Community Petitions (FORUM_PETITIONS), Community Calendar (FORUM_CALENDAR)
+// and the WhatsApp bridge (POLIS_WHATSAPP=on).
 // Listens on 127.0.0.1:9876 (PORT).
 
 const http = require('http');
@@ -13,6 +14,7 @@ const crypto = require('crypto');
 const path = require('path');
 const push = require('./push');
 const admin = require('./admin');
+const { channelOf, contactOf } = require('./members');
 
 const PORT = parseInt(process.env.PORT || '9876', 10);
 
@@ -55,6 +57,12 @@ const READONLY = process.env.FORUM_READONLY === '1';
 // WhatsApp contact is used, but what it stored is kept.
 const wa = process.env.POLIS_WHATSAPP === 'on' ? require('./whatsapp') : null;
 
+// The site config (FORUM_SITE_CONFIG): words, paths and plug-in settings.
+const { siteConfig } = require('./petitions-host');
+const SITE = siteConfig();
+// The forum's own page, where sign-in links open ("paths.discussions").
+const FORUM_URL = PUBLIC_URL + (SITE.paths?.discussions || '/');
+
 // The bridge's own data, kept in the state file either way: DM sessions
 // (phone -> { zinvite, token, pid, lastTid, lastStatement, phase, subscribed }),
 // the outgoing queue your WhatsApp bot collects, and topic subgroups (zinvite -> JID).
@@ -79,6 +87,8 @@ let communityTopics = dict();
 // name + a notification channel): accountId -> { name, channel: 'email'|'whatsapp',
 // contact, subs: [zinvite], allTopics: bool, created }
 // Each topic's "group" = the accounts whose subs include its zinvite.
+// With FORUM_MEMBERS this is Community Notify's store behind the same map
+// (server/members.js): lists on an account are changed by assigning new ones.
 let webAccounts = dict();
 
 // Human-readable URLs: slug -> zinvite (canonical share links /t/<slug>)
@@ -131,9 +141,12 @@ function setting(name) { return settings[name] === undefined ? DEFAULT_SETTINGS[
 // announcements don't ask.
 function updateOn(kind) { return setting('notify') && setting(kind); }
 
-// Per-topic switches the hub enforces: zinvite -> { statements, results }.
+// Per-topic switches the hub enforces: zinvite -> { statements, results, hidden }.
 let topicSettings = dict();
 function topicAllows(z, what) { return (topicSettings[z] || {})[what] !== false; }
+// Hidden from the forum (admin page): not listed, and its page, results and
+// statements answer as if it weren't there. Polis keeps it as it was.
+function topicHidden(z) { return topicSettings[z]?.hidden === true; }
 
 // Bug reports from the page, newest first, for the admin inbox.
 let bugReports = [];
@@ -209,10 +222,31 @@ function notifyCount(recipient, zinvite, newCount) {
   return total;
 }
 
+// Community Notify's store for the accounts, when FORUM_MEMBERS is set.
+const members = require('./members').load({
+  PUBLIC_URL, BRAND_NAME, STATE_DIR: path.dirname(STATE_FILE), siteConfig: () => SITE, setting, clientIp,
+});
+
+// Accounts live in one place. Starting without them, or beside a second set,
+// would quietly sign everyone out: say so instead.
+let accountsMoved; // when they were moved, kept in the state file
+function checkAccountsHome(data) {
+  const here = Object.keys(data.webAccounts || {}).length;
+  let problem = null;
+  if (members && here) problem = `FORUM_MEMBERS is on, but ${STATE_FILE} still holds ${here} accounts. Move them first (docs/members.md).`;
+  if (!members && data.accountsIn === 'members') problem = `The accounts of ${STATE_FILE} are in Community Notify, but FORUM_MEMBERS is off.`;
+  if (members && data.accountsIn === 'members' && !members.size() && data.accountsMoved) problem = `${STATE_FILE} says its accounts are in Community Notify, but that store is empty. Check FORUM_MEMBERS_DIR.`;
+  if (!problem) return;
+  console.error(`${problem} Not starting.`);
+  process.exit(1);
+}
+
 function loadState() {
   try {
     if (fs.existsSync(STATE_FILE)) {
       const data = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8'));
+      checkAccountsHome(data);
+      accountsMoved = data.accountsMoved;
       waData = {
         userState: data.userState || {},
         pendingNotifications: data.pendingNotifications || [],
@@ -221,7 +255,7 @@ function loadState() {
       conversationCommentCounts = dict(data.conversationCommentCounts);
       seenStatements = dict(data.seenStatements);
       communityTopics = dict(data.communityTopics);
-      webAccounts = dict(data.webAccounts);
+      webAccounts = members ? members.accounts : dict(data.webAccounts);
       topicSlugs = dict(data.topicSlugs);
       pendingVerifications = dict(data.pendingVerifications);
       notifyCooldown = data.notifyCooldown || {};
@@ -235,7 +269,7 @@ function loadState() {
       bugReports = data.bugReports || [];
       deliveryStats = data.deliveryStats || {};
       adminData = { sessions: data.adminSessions || {}, admins: data.admins || {}, signIns: data.adminSignIns || {} };
-      for (const acct of Object.values(webAccounts)) {
+      if (!members) for (const acct of Object.values(webAccounts)) {
         // Accounts created before contact verification existed: grandfathered.
         if (acct.verified === undefined) acct.verified = true;
         // Migrate single-channel accounts to the dual-contact shape.
@@ -248,7 +282,9 @@ function loadState() {
       }
       console.log(`Loaded state for ${Object.keys(webAccounts).length} accounts`);
     }
+    if (members) webAccounts = members.accounts;
   } catch (e) {
+    if (members) webAccounts = members.accounts;
     console.error('Failed to load state:', e.message);
     // Preserve the unreadable file — the next saveState() would otherwise
     // clobber it and make the loss permanent.
@@ -260,15 +296,17 @@ function loadState() {
   }
 }
 
+// Answers whether everything is on disk.
 function saveState() {
   try {
+    members?.save();
     const json = JSON.stringify({
       userState: waData.userState,
       conversationCommentCounts,
       seenStatements,
       pendingNotifications: waData.pendingNotifications,
       communityTopics,
-      webAccounts,
+      ...(members ? { accountsIn: 'members', accountsMoved } : { webAccounts }),
       topicSlugs,
       pendingVerifications,
       waTopicGroups: waData.waTopicGroups,
@@ -290,8 +328,10 @@ function saveState() {
     const tmp = STATE_FILE + '.tmp';
     fs.writeFileSync(tmp, json);
     fs.renameSync(tmp, STATE_FILE);
+    return true;
   } catch (e) {
     console.error('Failed to save state:', e.message);
+    return false;
   }
 }
 
@@ -626,7 +666,7 @@ async function getActiveConversations() {
 
 function activeOf(conversations) {
   return conversations
-      .filter(c => c.is_active && c.topic && c.conversation_id && !hiddenTitle(c.topic))
+      .filter(c => c.is_active && c.topic && c.conversation_id && !hiddenTitle(c.topic) && !topicHidden(c.conversation_id))
       .map(c => ({
         zinvite: c.conversation_id,
         topic: c.topic,
@@ -840,16 +880,21 @@ function accountsFollowing(zinvite) {
 // is usable only once verified via its own clickthrough link, and WhatsApp
 // only while the bridge is on.
 function acctEmail(a) { return a.emailVerified && a.email ? a.email : null; }
+// Where automatic updates go: someone who turned all email off, or chose one
+// channel, on Community Notify's account page gets no others.
+function updatesEmail(a) { return a.emailOff || (a.prefer === 'push' && (a.devices || []).length) ? null : acctEmail(a); }
+function updatesPush(a) { return !(a.prefer === 'email' && updatesEmail(a)); }
 function acctWhatsapp(a) { return wa && a.whatsappVerified && a.whatsapp ? a.whatsapp : null; }
 
 // The legacy primary-channel fields (channel, contact) older code and older
 // browsers still read.
 function settleChannel(a) {
-  if (a.whatsappVerified && !a.emailVerified) a.channel = 'whatsapp';
-  else if (a.email) a.channel = 'email';
-  else if (a.whatsapp) a.channel = 'whatsapp';
-  else a.channel = (a.devices || []).length ? 'push' : 'email';
-  a.contact = a.channel === 'email' ? a.email : a.channel === 'whatsapp' ? a.whatsapp : null;
+  a.channel = channelOf(a);
+  a.contact = contactOf(a);
+}
+
+function follow(a, z) {
+  if (!(a.subs || []).includes(z)) a.subs = [...(a.subs || []), z];
 }
 
 function findAccountByContact(channel, contact) {
@@ -880,6 +925,10 @@ function mergeAccounts(keepId, dropId) {
   keep.devices = devices.slice(-MAX_DEVICES);
   settleChannel(keep);
   console.log(`Accounts merged: ${dropId} -> ${keepId}`);
+  if (members) {
+    drop.devices = []; // those kept are on `keep` already
+    members.merge(keepId, dropId);
+  }
   delete webAccounts[dropId];
   saveState();
 }
@@ -1219,10 +1268,14 @@ function verifyPage(title, msg, icon) {
 // so adding one needs no confirmation link. Devices leave when the browser
 // says so (sign-out, "turn off") or the push service answers 404/410.
 const pusher = push.createPush({
-  keyFile: process.env.POLIS_VAPID_FILE || path.join(path.dirname(STATE_FILE), 'vapid.json'),
+  keyFile: process.env.POLIS_VAPID_FILE || (members ? members.vapidFile : path.join(path.dirname(STATE_FILE), 'vapid.json')),
   subject: process.env.POLIS_VAPID_SUBJECT || PUBLIC_URL,
   outbox: process.env.POLIS_PUSH_TEST_OUTBOX || '',
 });
+if (members && members.publicKey !== pusher.publicKey) {
+  console.error(`POLIS_VAPID_FILE and ${members.vapidFile} hold different push keys; every phone knows only one of them. Not starting.`);
+  process.exit(1);
+}
 const MAX_DEVICES = 10;                      // per account; the oldest goes first
 
 const deviceIdOf = (endpoint) => crypto.createHash('sha256').update(endpoint).digest('base64url').slice(0, 12);
@@ -1271,13 +1324,13 @@ async function notifyGroup(zinvite, topic, makeMessage, skipPhones, makeSubject,
   const skip = new Set(skipPhones || []);
   for (const [accountId, acct] of accountsFollowing(zinvite)) {
     const phone = acctWhatsapp(acct);
-    const em = acctEmail(acct);
+    const em = updatesEmail(acct);
     if (phone && !skip.has(phone)) {
       skip.add(phone);
       const n = notifyCount(phone, zinvite, newCount);
       if (n) wa.alert(phone, zinvite, topic, `${makeMessage(n)}\n\nReply *vote* to vote now, or *unsubscribe* to stop updates.`);
     }
-    if ((acct.devices || []).length && setting('push')) {
+    if ((acct.devices || []).length && setting('push') && updatesPush(acct)) {
       const n = notifyCount(`push:${accountId}`, zinvite, newCount);
       if (n) {
         const first = (statements || [])[0];
@@ -1396,9 +1449,9 @@ async function handleClosedTopics(conversations) {
       // Followers: digest on every verified channel, then prune the sub
       if (tell) for (const [accountId, acct] of accountsFollowing(z)) {
         const phone = acctWhatsapp(acct);
-        const em = acctEmail(acct);
+        const em = updatesEmail(acct);
         if (phone) wa.dm(phone, closeMsg);
-        await pushToAccount(accountId, acct, {
+        if (updatesPush(acct)) await pushToAccount(accountId, acct, {
           title: `Closed: ${topic}`,
           body: showResults ? 'Thank you for voting. See where the community landed.' : 'Thank you for voting.',
           url: topicUrl(z, topic),
@@ -1449,8 +1502,7 @@ function reopened(z) {
   for (const acct of Object.values(webAccounts)) {
     if (!(acct.closedFollows || []).includes(z)) continue;
     acct.closedFollows = acct.closedFollows.filter(s => s !== z);
-    acct.subs = acct.subs || [];
-    if (!acct.subs.includes(z)) acct.subs.push(z);
+    follow(acct, z);
   }
 }
 
@@ -1555,9 +1607,9 @@ async function runNudgeSweep() {
       const total = backlog.reduce((s, b) => s + b.unvoted, 0);
       backlog.sort((a, b) => b.unvoted - a.unvoted);
       const nWa = acctWhatsapp(acct);
-      const nEm = acctEmail(acct);
+      const nEm = updatesEmail(acct);
       if (nWa) wa.nudge(nWa, backlog, total);
-      await pushToAccount(accountId, acct, {
+      if (updatesPush(acct)) await pushToAccount(accountId, acct, {
         title: `${total} statement${total > 1 ? 's' : ''} waiting for your vote`,
         body: backlog.map(b => `${b.topic} — ${b.unvoted}`).join('\n'),
         url: topicUrl(backlog[0].z, backlog[0].topic),
@@ -1605,7 +1657,7 @@ const petitions = require('./petitions-host').load({
   PUBLIC_URL, BRAND_NAME,
   pageShell, clientIp, hashIp,
   sendEmail, emailShell, emailButton, emailQuote, unsubscribeLink,
-  acctEmail, acctWhatsapp, pushToAccount, setting, updateOn,
+  acctEmail, updatesEmail, updatesPush, acctWhatsapp, pushToAccount, setting, updateOn,
   getAccount: (id) => (id && Object.hasOwn(webAccounts, id) ? webAccounts[id] : null),
   allAccounts: () => webAccounts,
   isAdmin: (id) => !!(id && Object.hasOwn(webAccounts, id) && acctEmail(webAccounts[id]) && admin.isAdmin(acctEmail(webAccounts[id]))),
@@ -1633,7 +1685,7 @@ admin.init({
   readBody, cleanText, clientIp, hashIp, saveState, polisRequest, adminToken: () => adminToken,
   setting, updateOn, hiddenTitle, settings: () => settings, topicSettings: () => topicSettings,
   accounts: () => webAccounts, communityTopics: () => communityTopics, knownActiveTopics: () => knownActiveTopics,
-  accountsFollowing, acctEmail, dropDevice, deleteAccount, pushToAccount,
+  accountsFollowing, acctEmail, updatesEmail, updatesPush, dropDevice, deleteAccount, pushToAccount,
   sendEmail, emailShell, emailButton, escHtml, pageShell, unsubscribeLink, topicUrl, createTopic,
   clearResults: (z) => { delete resultsCache[z]; },
   bugReports: () => bugReports, deliveryStats: () => deliveryStats,
@@ -1646,7 +1698,7 @@ admin.init({
 // says enabled (docs/self-hosted-sign-in.md).
 const oidc = require('./oidc').load({
   PUBLIC_URL, BRAND_NAME, STATE_DIR: path.dirname(STATE_FILE), PARTICIPANT_KEY: KEY_PATH, PARTICIPANT_ISS: JWT_ISS,
-  siteConfig: require('./petitions-host').siteConfig,
+  siteConfig,
   signJwt, readRaw, cleanText, clientIp, throttled, pageShell, escHtml,
   signIn: admin.signIn, isAdmin: admin.isAdmin,
   LINK_SECRET: () => LINK_SECRET,
@@ -1670,7 +1722,7 @@ const calendar = process.env.FORUM_CALENDAR
     dataDir: process.env.FORUM_CALENDAR_DIR || undefined,
     getAccount: id => Object.hasOwn(webAccounts, id) ? webAccounts[id] : null,
     isAdmin: id => Object.hasOwn(webAccounts, id) && admin.isAdmin(acctEmail(webAccounts[id])),
-    clientIp, acctEmail, sendEmail, pushToAccount,
+    clientIp, acctEmail: a => (a.emailOff ? null : acctEmail(a)), sendEmail, pushToAccount,
   })
   : null;
 
@@ -1735,9 +1787,7 @@ async function createTopic({ topic, description, statements, accountId: creatorA
 
   // Creator with an account: auto-join their topic's group
   if (creatorAccount && webAccounts[creatorAccount]) {
-    const acct = webAccounts[creatorAccount];
-    acct.subs = acct.subs || [];
-    if (!acct.subs.includes(zinvite)) acct.subs.push(zinvite);
+    follow(webAccounts[creatorAccount], zinvite);
     if (communityTopics[zinvite]) communityTopics[zinvite].accountId = creatorAccount;
   }
   saveState();
@@ -1758,15 +1808,15 @@ async function createTopic({ topic, description, statements, accountId: creatorA
       if (waTo) {
         wa.alert(waTo, zinvite, topic, `🆕 *New community topic:* ${topic}\n${description ? `\n_${description.slice(0, 150)}_\n` : ''}\nReply *vote* to vote on it now, or *topics* to see everything open.`);
       }
-      await pushToAccount(accountId, acct, {
+      if (updatesPush(acct)) await pushToAccount(accountId, acct, {
         title: `New topic: ${topic}`,
         body: description ? description.slice(0, 150) : `${opened}. Tap to read and vote.`,
         url: topicUrl(zinvite, topic),
         tag: `t-${zinvite}`,
       });
-      if (acctEmail(acct)) {
+      if (updatesEmail(acct)) {
         await sendEmail(
-          acctEmail(acct),
+          updatesEmail(acct),
           `New topic: ${topic} — ${BRAND_NAME}`,
           `${opened}:\n\n${topic}\n${description ? '\n' + description + '\n' : ''}\nVote here: ${topicUrl(zinvite, topic)}\n\n—\n${BRAND_NAME} · ${PUBLIC_URL}\nUnsubscribe from everything: ${unsubscribeLink(accountId, null)}`,
           unsubscribeLink(accountId, null),
@@ -1787,12 +1837,28 @@ async function createTopic({ topic, description, statements, accountId: creatorA
 
 // --- HTTP Server ---
 
-// nginx stamps X-External-Request on everything it proxies here, so the hub
-// can tell a request off the internet from a loopback call by a local bot
-// (your WhatsApp bot, for one). The admin endpoints below (/create, /seed, /conversations, the
-// /wa/* bridge) are unauthenticated by design — they were only ever meant to
-// be reachable over 127.0.0.1 — but the single-segment slug location matches
-// their paths too. Anything external gets the public surface and nothing else.
+// The admin endpoints below (/create, /seed, /seed-bulk, /conversations,
+// /info, /admin/close) and the /wa/* bridge are for programs on this machine.
+// They have no sign-in of their own, and a request nginx passes on looks the
+// same as a local one, so a local caller proves itself: it sends the key in
+// `local-key` (made next to the state file, mode 600) as X-Forum-Local-Key.
+// Everything else gets the public surface and nothing more, whatever headers
+// the proxy sets or forgets. A request nginx marks with X-External-Request is
+// never local, key or not.
+const LOCAL_KEY_FILE = process.env.FORUM_LOCAL_KEY_FILE || path.join(path.dirname(STATE_FILE), 'local-key');
+let LOCAL_KEY = '';
+try {
+  LOCAL_KEY = fs.readFileSync(LOCAL_KEY_FILE, 'utf-8').trim();
+} catch {}
+if (LOCAL_KEY.length < 32) {
+  LOCAL_KEY = crypto.randomBytes(32).toString('hex');
+  fs.writeFileSync(LOCAL_KEY_FILE, LOCAL_KEY, { mode: 0o600 });
+}
+function isLocalCall(req) {
+  if (req.headers['x-external-request']) return false;
+  const given = Buffer.from(String(req.headers['x-forum-local-key'] || '')), key = Buffer.from(LOCAL_KEY);
+  return given.length === key.length && crypto.timingSafeEqual(given, key);
+}
 const EXTERNAL_RESERVED = new Set(['create', 'seed', 'seed-bulk', 'conversations', 'info', 'admin', 'wa']);
 function externalAllowed(method, urlPath) {
   if (urlPath === '/petitions' || urlPath === '/_gate/comments' || urlPath.startsWith('/public/')
@@ -1813,8 +1879,19 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
 
   try {
-    if (req.headers['x-external-request']
-      && !externalAllowed(req.method, (req.url || '').split('?')[0])) {
+    // nginx asks here before it passes on a Polis page or a read of one topic
+    // (auth_request; deploy/nginx-vhost.conf.example): 403 for a hidden one.
+    if (req.method === 'GET' && req.url === '/_gate/topic-visibility' && !req.headers['x-external-request']) {
+      const original = new URL('http://forum' + (req.headers['x-forum-topic-uri'] || '/'));
+      let pathname = original.pathname;
+      try { pathname = decodeURIComponent(pathname); } catch {}
+      const alpha = pathname.match(/^\/+alpha\/+([0-9a-z]+)(?:\/|$)/i);
+      const ids = alpha ? [alpha[1]] : original.searchParams.getAll('conversation_id');
+      res.writeHead(ids.some(id => topicHidden(id.toLowerCase())) ? 403 : 204);
+      return res.end();
+    }
+
+    if (!isLocalCall(req) && !externalAllowed(req.method, (req.url || '').split('?')[0])) {
       res.writeHead(404);
       return res.end(JSON.stringify({ error: 'not found' }));
     }
@@ -1825,6 +1902,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(404);
       return res.end(JSON.stringify({ error: 'not found' }));
     }
+    if (members && await members.handle(req, res)) return;
     if (calendar && await calendar.handle(req, res)) return;
     if (petitions && await petitions.handle(req, res)) return;
     if (await admin.handle(req, res)) return;
@@ -1975,12 +2053,16 @@ const server = http.createServer(async (req, res) => {
     const slugMatch = urlPath.match(/^\/t\/([a-z0-9-]+)$/);
     if ((req.method === 'GET' || req.method === 'HEAD') && slugMatch) {
       const zinvite = topicSlugs[slugMatch[1]];
+      if (topicHidden(zinvite)) {
+        res.writeHead(404, { 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ error: 'Topic unavailable.' }));
+      }
       if (zinvite) {
         // Topic pages ARE the landing page in single-topic mode
         res.writeHead(200, { 'X-Accel-Redirect': '/_topic', 'Content-Type': 'text/html; charset=utf-8' });
         return res.end();
       }
-      res.writeHead(302, { Location: `${PUBLIC_URL}/` });
+      res.writeHead(302, { Location: FORUM_URL });
       return res.end();
     }
 
@@ -2025,7 +2107,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(400);
         return res.end(JSON.stringify({ error: 'Which topic is this statement for?' }));
       }
-      if (!setting('statements') || !topicAllows(z, 'statements')) {
+      if (topicHidden(z.toLowerCase()) || !setting('statements') || !topicAllows(z, 'statements')) {
         res.writeHead(403);
         return res.end(JSON.stringify({ error: 'New statements are paused for this topic.' }));
       }
@@ -2405,7 +2487,7 @@ const server = http.createServer(async (req, res) => {
         const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
         signins.set(id, { accountId: accountId || null, email, tokenHash: sha256(token), code, created: Date.now(), tries: 0 });
         const name = accountId ? webAccounts[accountId].name : '';
-        const link = `${PUBLIC_URL}/?signin=${token}`;
+        const link = `${FORUM_URL}?signin=${token}`;
         const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
         const intro = accountId
           ? `Tap to sign back in to the ${BRAND_NAME}. Your topics and settings come with you.`
@@ -2875,6 +2957,10 @@ submit(BOOT);
         res.writeHead(400);
         return res.end(JSON.stringify({ error: 'Bad topic id.' }));
       }
+      if (topicHidden(z)) {
+        res.writeHead(404, { 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ error: 'Topic unavailable.' }));
+      }
       if (!topicAllows(z, 'results')) {
         res.writeHead(403);
         return res.end(JSON.stringify({ error: 'Results for this topic are hidden for now.' }));
@@ -2934,6 +3020,7 @@ submit(BOOT);
       const body = await readBody(req);
       if (body.website) { res.writeHead(200); return res.end(JSON.stringify({ ok: true })); }
       const sub = body.subscription;
+      if (sub && typeof sub === 'object') sub.endpoint = push.normalEndpoint(sub.endpoint);
       if (!push.validSubscription(sub)) {
         res.writeHead(400);
         return res.end(JSON.stringify({ error: 'This browser can’t receive notifications from us. Try email instead.' }));
@@ -3000,23 +3087,20 @@ submit(BOOT);
         };
       }
       const acct = webAccounts[accountId];
-      acct.devices = acct.devices || [];
-      let device = acct.devices.find(d => d.endpoint === sub.endpoint);
-      const isNew = !device;
-      if (isNew) {
-        device = { id: deviceIdOf(sub.endpoint), endpoint: sub.endpoint, created: new Date().toISOString() };
-        acct.devices.push(device);
-        if (acct.devices.length > MAX_DEVICES) acct.devices.splice(0, acct.devices.length - MAX_DEVICES);
-      }
-      device.p256dh = sub.keys.p256dh;
-      device.auth = sub.keys.auth;
-      device.platform = push.platformOf(sub.endpoint, req.headers['user-agent']);
+      const had = (acct.devices || []).find(d => d.endpoint === sub.endpoint);
+      const isNew = !had;
+      const device = {
+        ...(had || { id: deviceIdOf(sub.endpoint), endpoint: sub.endpoint, created: new Date().toISOString() }),
+        p256dh: sub.keys.p256dh,
+        auth: sub.keys.auth,
+        platform: push.platformOf(sub.endpoint, req.headers['user-agent']),
+      };
+      acct.devices = isNew
+        ? [...(acct.devices || []), device].slice(-MAX_DEVICES)
+        : acct.devices.map(d => (d === had || d.endpoint === device.endpoint ? device : d));
       if (!created && body.allTopics !== undefined) acct.allTopics = !!body.allTopics;
       const z = typeof body.zinvite === 'string' && /^[0-9a-z]+$/i.test(body.zinvite) ? body.zinvite : null;
-      if (z) {
-        acct.subs = acct.subs || [];
-        if (!acct.subs.includes(z)) acct.subs.push(z);
-      }
+      if (z) follow(acct, z);
       // This browser's voting identity becomes the account's, unless the
       // account already has a real one (see accountXid durability rule).
       if (typeof body.xid === 'string' && /^web:[0-9a-f-]{36}$/.test(body.xid) && (!acct.xid || isSyntheticXid(acct.xid))) {
@@ -3057,7 +3141,7 @@ submit(BOOT);
         return res.end(JSON.stringify({ error: 'Unknown account.' }));
       }
       const removed = dropDevice(body.accountId, d =>
-        (body.endpoint && d.endpoint === body.endpoint) || (body.deviceId && d.id === body.deviceId));
+        (body.endpoint && d.endpoint === push.normalEndpoint(body.endpoint)) || (body.deviceId && d.id === body.deviceId));
       if (removed) saveState();
       res.writeHead(200);
       return res.end(JSON.stringify({ ...accountPayload(body.accountId), removed }));
@@ -3111,8 +3195,7 @@ submit(BOOT);
         res.writeHead(400);
         return res.end(JSON.stringify({ error: 'zinvite required' }));
       }
-      acct.subs = acct.subs || [];
-      if (!acct.subs.includes(body.zinvite)) acct.subs.push(body.zinvite);
+      follow(acct, body.zinvite);
       // WhatsApp members also get the legacy per-phone subscription so the
       // DM flow stays in sync.
       if (wa && acct.channel === 'whatsapp') wa.setSubscribed(acct.contact, true);
@@ -3242,6 +3325,10 @@ submit(BOOT);
     if (rootMatch) {
       const z = topicSlugs[rootMatch[1]];
       if (z && (req.method === 'GET' || req.method === 'HEAD')) {
+        if (topicHidden(z)) {
+          res.writeHead(404, { 'Cache-Control': 'no-store' });
+          return res.end(JSON.stringify({ error: 'Topic unavailable.' }));
+        }
         // Topic pages ARE the landing page in single-topic mode
         res.writeHead(200, { 'X-Accel-Redirect': '/_topic', 'Content-Type': 'text/html; charset=utf-8' });
         return res.end();
@@ -3263,8 +3350,16 @@ submit(BOOT);
 // endpoints are unauthenticated (admin actions + resident phone numbers).
 server.listen(PORT, '127.0.0.1', () => {
   if (!NO_TIMERS) {
+    members?.start();
     calendar?.start();
     petitions?.start();
   }
   console.log(`Polis API proxy + voting handler listening on 127.0.0.1:${PORT}`);
 });
+
+// Community Notify spaces out the writes it makes itself; the last one must
+// not be lost.
+if (members) {
+  process.on('exit', () => members.stop());
+  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
+}

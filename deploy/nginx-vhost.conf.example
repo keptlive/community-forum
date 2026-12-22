@@ -101,12 +101,35 @@ server {
     # Polis (Express) also answers /api/v3/Comments and /api/v3/comments/.
     location ~* ^/api/v3/+comments/*$ {
         if ($request_method = POST) { rewrite ^ /_gate/comments last; }
+        auth_request /_gate/topic-visibility;
         proxy_pass http://127.0.0.1:5000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 300;
         proxy_buffering off;
     }
+    # A topic hidden on the admin page: the hub answers 403 for its page and
+    # for reads of it (nginx needs the auth_request module, on by default in
+    # distribution packages).
+    location ~* ^/api/v3/+(conversations|participation|votes|math/pca2)/*$ {
+        auth_request /_gate/topic-visibility;
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+        proxy_buffering off;
+    }
+    location = /_gate/topic-visibility {
+        internal;
+        proxy_pass http://127.0.0.1:9876;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-External-Request "";
+        proxy_set_header X-Forum-Local-Key "";
+        proxy_set_header X-Forum-Topic-Uri $request_uri;
+    }
+
     location = /_gate/comments {
         internal;
         proxy_pass http://127.0.0.1:9876;
@@ -159,6 +182,7 @@ server {
     }
 
     location /alpha/ {
+        auth_request /_gate/topic-visibility;
         rewrite ^/alpha/(.*)$ /$1 break;
         proxy_pass http://127.0.0.1:4321;
         proxy_set_header Host $host;
@@ -251,7 +275,8 @@ server {
 
     # The public hub API: the ONLY part of the hub (127.0.0.1:9876) exposed
     # to the internet. The /wa/* and loopback admin routes on that port stay
-    # private: the hub refuses them when X-External-Request is set.
+    # private: they need the hub's local key, and a request marked
+    # X-External-Request is refused even with it.
     location /public/ {
         limit_req zone=polis_public burst=15 nodelay;
         proxy_pass http://127.0.0.1:9876;

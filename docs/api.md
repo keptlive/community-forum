@@ -2,8 +2,9 @@
 
 The hub (`server/polis-server.js`) listens on 127.0.0.1. nginx passes only
 `/public/*`, `/t/*`, `/p/*`, single-segment paths and the statement gate to
-it, and marks each request with `X-External-Request: 1`; the hub refuses
-every other route on a request so marked.
+it, and marks each request with `X-External-Request: 1`. The hub refuses
+every other route, marked or not, unless the caller sends the local key
+(below).
 
 "Account" below is the account id: the bearer credential a browser keeps
 in `localStorage` (and, after an email link, in the HttpOnly `forum_acct`
@@ -83,6 +84,8 @@ the addresses in `POLIS_ADMIN_EMAILS` and the admins they add.
 - **Petitions** (`FORUM_PETITIONS`): `/petitions`, `/p/*` and
   `/public/petition*`, answered by Community Petitions. Its routes are in
   [community-petitions/docs/api.md](https://github.com/keptlive/community-petitions/blob/main/docs/api.md).
+- **Members** (`FORUM_MEMBERS`): `/public/members/*`, answered by Community
+  Notify ([members](members.md)).
 - **Calendar** (`FORUM_CALENDAR`): `/public/calendar/*`, answered by
   Community Calendar
   ([its docs](https://github.com/keptlive/community-calendar/blob/main/docs/host-integration.md)).
@@ -99,12 +102,23 @@ provider for the Polis admin console, under the issuer
 every `/oidc/` address answers 404. Details:
 [self-hosted sign-in](self-hosted-sign-in.md#endpoints).
 
-## Loopback-only (never expose)
+## Local programs only (never expose)
+
+For programs on the same machine. Each request needs the header
+`X-Forum-Local-Key` with the contents of `local-key`, a file (mode 600) the
+hub makes next to its state file on first start; without it these routes
+answer 404. A request marked `X-External-Request` is refused even with it.
+
+```sh
+curl -H "X-Forum-Local-Key: $(cat /opt/community-forum/server/local-key)" \
+  http://127.0.0.1:9876/conversations
+```
 
 The `/wa/*` routes exist only with `POLIS_WHATSAPP=on`.
 
 - `POST /create`, `POST /seed`, `POST /seed-bulk`, `GET /info/:zinvite` —
   unrestricted admin conversation management (used by trusted local bots).
+- `POST /admin/close` — `{ zinvite }`: close any topic.
 - `GET /conversations` — active topic list.
 - `POST /wa/group`, `POST /wa/dm` — WhatsApp voting state machine
   (`{ phone, name, text }` → `{ responses: [{ text, dmPhone? }] }`).
