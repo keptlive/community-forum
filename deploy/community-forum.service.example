@@ -39,6 +39,9 @@ Environment=MAILGUN_DOMAIN=mg.example.org
 # Environment=POLIS_VAPID_SUBJECT=https://forum.example.org
 
 # --- Plug-ins ---
+# Accounts in Community Notify (docs/members.md)
+# Environment=FORUM_MEMBERS=/opt/community-notify
+# Environment=FORUM_MEMBERS_DIR=/var/lib/community-forum/members
 # Petitions: Community Petitions, from its folder (or "on" for the npm package)
 # Environment=FORUM_PETITIONS=/opt/community-petitions
 # Environment=POLIS_PETITIONS_DIR=/var/lib/community-forum/petitions

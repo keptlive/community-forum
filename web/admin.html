@@ -128,6 +128,9 @@
   .filters { display: flex; gap: 0.35rem; flex-wrap: wrap; }
   .seg { border: 1.5px solid var(--line); background: #fff; border-radius: 100px; padding: 0.3rem 0.8rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; color: var(--muted); }
   .seg[aria-pressed="true"] { border-color: var(--green); color: var(--green-dark); background: var(--green-soft); }
+  .topic-item { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.6rem; }
+  .topic-item .item { min-width: 0; margin-bottom: 0; }
+  .topic-item [data-topic-visibility] { flex: none; }
   .item { display: flex; align-items: center; gap: 1rem; width: 100%; padding: 1rem 1.15rem; background: var(--card); border: 1px solid rgba(255,255,255,0.9); border-radius: 14px; margin-bottom: 0.6rem; text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(26,26,46,0.04); transition: transform .16s var(--ease), box-shadow .16s ease; }
   button.item:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(26,26,46,0.08); }
   .item-main { flex: 1; min-width: 0; }
@@ -562,16 +565,30 @@ views.topics = async (el, z) => {
   setBadges(topics.reduce((n, t) => n + t.waiting, 0), null);
   const list = topics.filter((t) => topicFilter === 'all' || (topicFilter === 'open') === t.open);
   el.innerHTML = `<div class="fade-in">
-    <div class="section-head"><div><h1>Topics</h1><p class="lede" style="margin-bottom:0.8rem">Open or close a topic, choose what residents can do in it, and review statements.</p></div>
+    <div class="section-head"><div><h1>Topics</h1><p class="lede" style="margin-bottom:0.8rem">Hide a topic from the forum, change what residents can do in it, or review statements.</p></div>
       <button class="btn btn-primary" data-go="#topics/new">+ New topic</button></div>
     <div class="filters" style="margin-bottom:0.9rem">${[['open', 'Open'], ['closed', 'Closed'], ['all', 'All']].map(([k, l]) => `<button class="seg" data-f="${k}" aria-pressed="${topicFilter === k}">${l} <span class="muted">${k === 'all' ? topics.length : topics.filter((t) => (k === 'open') === t.open).length}</span></button>`).join('')}</div>
-    ${list.length ? list.map((t) => `<button class="item" data-go="#topics/${encodeURIComponent(t.zinvite)}">
+    ${list.length ? list.map((t) => `<div class="topic-item"><button class="item" data-go="#topics/${encodeURIComponent(t.zinvite)}">
         <div class="item-main"><div class="item-title">${esc(t.topic)}</div>
-        <div class="item-meta"><span>${t.statements === null ? '—' : plural(t.statements, 'statement')}</span><span>${plural(t.participants, 'participant')}</span><span>${num(t.followers)} following</span>${!t.statementsOpen ? '<span>No new statements</span>' : ''}${!t.results ? '<span>Results hidden</span>' : ''}</div></div>
+        <div class="item-meta"><span>${t.statements === null ? '—' : plural(t.statements, 'statement')}</span><span>${plural(t.participants, 'participant')}</span><span>${num(t.followers)} following</span>${t.hidden ? '<span>Hidden from forum</span>' : ''}${!t.statementsOpen ? '<span>No new statements</span>' : ''}${!t.results ? '<span>Results hidden</span>' : ''}</div></div>
         ${t.waiting ? `<span class="badge b-warn">▲ ${t.waiting} to review</span>` : ''}
-        <span class="badge ${t.open ? 'b-open' : 'b-closed'}">${t.open ? 'Open' : 'Closed'}</span><span class="chev">›</span></button>`).join('')
+        <span class="badge ${t.open ? 'b-open' : 'b-closed'}">${t.open ? 'Open' : 'Closed'}</span><span class="chev">›</span></button>
+        <button class="btn btn-outline btn-small" data-topic-visibility="${esc(t.zinvite)}" data-hide="${!t.hidden}"
+          aria-label="${t.hidden ? 'Show' : 'Hide'} ${esc(t.topic)}">${t.hidden ? 'Show' : 'Hide'}</button></div>`).join('')
       : `<div class="card empty">No ${topicFilter === 'all' ? '' : topicFilter} topics.</div>`}
   </div>`;
+  $$('[data-topic-visibility]', el).forEach((b) => b.addEventListener('click', async () => {
+    const hidden = b.dataset.hide === 'true';
+    b.disabled = true;
+    try {
+      await api('topic-visibility', { zinvite: b.dataset.topicVisibility, hidden });
+      toast(hidden ? 'Topic hidden from the forum.' : 'Topic visibility restored.');
+      render();
+    } catch (err) {
+      b.disabled = false;
+      toast(err.message);
+    }
+  }));
   $$('[data-f]', el).forEach((b) => b.addEventListener('click', () => { topicFilter = b.dataset.f; render(); }));
   $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
 };

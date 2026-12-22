@@ -7,6 +7,8 @@ server/voting-state.json*
 vapid.json
 ip-salt
 link-secret
+local-key
+members/
 .env
 *.env
 node_modules/
